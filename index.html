@@ -4491,7 +4491,7 @@ const AUD_PL={denied:["refus","refus"],create:["création","créations"],update:
 const AUD_SRC={mobile:"Application mobile",web:"Site web",api:"API",import:"Import",auto:"Automatisation",system:"Système"};
 const AUD_ROLE={admin:"Administrateur",user:"Utilisateur",gerant:"Gérant",magasinier:"Magasinier",analyste:"Analyste (lecture seule)"};
 const AUD_SENS={pin:"all",cin:"cin",tel:"tel"};
-const AUD_IGN=new Set(["id","d","ts","by","sd","auto","ck","cc","pays","trip","seed","dDec","dTrn","dTri","wHist"]);
+const AUD_IGN=new Set(["id","d","ts","by","sd","auto","ck","cc","pays","trip","seed","dDec","dTrn","dTri","wHist","manualStock"]);
 const AUD_DT={lit:"Litige",rec:"Réclamation",ref:"Refus de réception",ret:"Retard de livraison",nc:"Lot non conforme"};
 const AUD_ET={rdv:"Rendez-vous",plan:"Plan de paiement",eng:"Engagement"};
 const AUD_STD={ouvert:"Ouvert",resolu:"Résolu"};
@@ -4902,9 +4902,9 @@ ord:[["new","Plus récent d’abord",(a,b)=>b.id-a.id],["old","Plus ancien d’a
 liv:[["new","Date (récente d’abord)",(a,b)=>b.date.localeCompare(a.date)||b.id-a.id],["old","Date (ancienne d’abord)",(a,b)=>a.date.localeCompare(b.date)||a.id-b.id],["cli","Client (A → Z)",(a,b)=>nm(a.client,b.client)],["amt","Montant (décroissant)",(a,b)=>due(b)-due(a)],["rest","Reste à payer (décroissant)",(a,b)=>rest(b)-rest(a)],["due","Échéance la plus proche",(a,b)=>a.due.localeCompare(b.due)]],
 stk:[["old","FIFO (plus ancien d’abord)",(a,b)=>a.id-b.id],["new","Plus récent d’abord",(a,b)=>b.id-a.id],["exp","Péremption la plus proche",(a,b)=>(qdLx(a).exp||"9999-12-31").localeCompare(qdLx(b).exp||"9999-12-31")||a.id-b.id],["rest","Reste en stock (décroissant)",(a,b)=>stock(b)-stock(a)],["zone","Zone (A → Z)",(a,b)=>nm(a.loc,b.loc)],["cost","Revient (décroissant)",(a,b)=>cpk(b)-cpk(a)],["lot","N° de lot",(a,b)=>nm(lotN(a),lotN(b))]],
 prod:[...so2(x=>x.name),["cmd","Plus de commandes d’abord",(a,b)=>S.orders.filter(o=>o.product==b.name).length-S.orders.filter(o=>o.product==a.name).length]]};
-const srt={sup:"name",cli:"name",tp:"name",prod:"name",ord:"new",liv:"new",stk:"old"},qq={sup:"",cli:"",tp:"",prod:"",ord:"",liv:"",stk:""};
+const srt={sup:"name",cli:"name",tp:"name",prod:"name",ord:"new",liv:"new",stk:"old"},qq={sup:"",cli:"",tp:"",prod:"",ord:"",liv:"",stk:""};let ordSup="";
 const flt=(k,L,t)=>{const q=qq[k].trim().toLowerCase();return q?L.filter(x=>t(x).toLowerCase().includes(q)):L};
-const LST={sup:()=>flt("sup",S.sup,x=>[x.name,x.tel,x.adr].join(" ")),cli:()=>flt("cli",S.clients,x=>[x.name,x.tel,x.adr].join(" ")),tp:()=>flt("tp",S.trans,x=>[x.truck,x.driver,x.tel,x.cin].join(" ")),ord:()=>flt("ord",S.orders,o=>[lotN(o),o.supplier,o.product,o.loc,o.notes].join(" ")),liv:()=>flt("liv",S.deliv,d=>{const o=S.orders.find(x=>x.id==d.oid),t=S.trips.find(x=>x.id==d.trip);return[d.client,o?lotN(o):"",d.date,gref(t)].join(" ")}).filter(gOk),stk:()=>flt("stk",S.orders.filter(o=>o.stg),o=>[lotN(o),o.supplier,o.loc].join(" ")),prod:()=>flt("prod",S.prods,x=>[x.name,prodTxt(x)].join(" "))};
+const LST={sup:()=>flt("sup",S.sup,x=>[x.name,x.tel,x.adr].join(" ")),cli:()=>flt("cli",S.clients,x=>[x.name,x.tel,x.adr].join(" ")),tp:()=>flt("tp",S.trans,x=>[x.truck,x.driver,x.tel,x.cin].join(" ")),ord:()=>flt("ord",S.orders,o=>[lotN(o),o.supplier,o.product,o.loc,o.notes].join(" ")).filter(o=>!ordSup||String(o.supplier||"").trim().toLowerCase()===ordSup.trim().toLowerCase()),liv:()=>flt("liv",S.deliv,d=>{const o=S.orders.find(x=>x.id==d.oid),t=S.trips.find(x=>x.id==d.trip);return[d.client,o?lotN(o):"",d.date,gref(t)].join(" ")}).filter(gOk),stk:()=>flt("stk",S.orders.filter(o=>o.stg),o=>[lotN(o),o.supplier,o.product,o.loc].join(" ")),prod:()=>flt("prod",S.prods,x=>[x.name,prodTxt(x)].join(" "))};
 const srtL=(k,L)=>[...L].sort((SO[k].find(x=>x[0]==srt[k])||SO[k][0])[2]),rows=k=>srtL(k,LST[k]());
 const sortBar=k=>`<div class="bar sb"><label class="sl">Trier par<select data-sort="${k}">${SO[k].map(o=>`<option value="${o[0]}" ${srt[k]==o[0]?"selected":""}>${o[1]}</option>`).join("")}</select></label><label class="sl">Filtrer<input id="q-${k}" data-q="${k}" type="search" value="${esc(qq[k])}" placeholder="Nom, lot, zone…"></label>${k=="liv"?gSel():""}<span class="mut">${LST[k]().length} résultat(s)</span></div>`;
 
@@ -5129,10 +5129,12 @@ document.addEventListener("keydown",e=>{if(e.key!="Enter"&&e.key!=" ")return;con
 /* ===== Couche UX : filtre global genre/produit, vue « Produits », tableau de bord ===== */
 const GFK=K+":gf";let GF={cat:"all",prod:"",stk:"",from:"",to:"",tr:0,cv:"t"};try{Object.assign(GF,JSON.parse(localStorage.getItem(GFK)||"{}"))}catch(e){}if(!["","in","out","low"].includes(GF.stk))GF.stk="";if(!/^\d{4}-\d{2}-\d{2}$/.test(GF.from||""))GF.from="";if(!/^\d{4}-\d{2}-\d{2}$/.test(GF.to||""))GF.to="";
 const GFT=["dash","pp","ord","stk","liv","fc","prod","fin","cout"],gfNm=s=>String(s||"").trim().toLowerCase();
+const gfIsoToFr=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||"").trim());return m?`${m[3]}/${m[2]}/${m[1]}`:""};
+const gfFrToIso=val=>{const s=String(val||"").trim();if(!s)return"";let y,mo,d,m=/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/.exec(s);if(m){d=+m[1];mo=+m[2];y=+m[3]}else if((m=/^(\d{2})(\d{2})(\d{4})$/.exec(s))){d=+m[1];mo=+m[2];y=+m[3]}else if((m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))){y=+m[1];mo=+m[2];d=+m[3]}else return null;if(mo<1||mo>12||d<1||d>31||y<1900||y>2100)return null;const dt=new Date(Date.UTC(y,mo-1,d));if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return null;return`${String(y).padStart(4,"0")}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`};
 const gfRange=()=>{let a=GF.from||"",b=GF.to||"";if(a&&b&&a>b)[a,b]=[b,a];return[a,b]};
 const gfDateOn=()=>!!(GF.from||GF.to);
 const gfInDate=d=>{if(!gfDateOn())return true;const s=String(d||"").slice(0,10);if(!s)return false;const r=gfRange();return(!r[0]||s>=r[0])&&(!r[1]||s<=r[1])};
-const gfPeriodTxt=()=>{if(!gfDateOn())return"";const r=gfRange();if(r[0]&&r[1])return"Période : "+coDt(r[0])+" → "+coDt(r[1]);if(r[0])return"Depuis le "+coDt(r[0]);return"Jusqu’au "+coDt(r[1])};
+const gfPeriodTxt=()=>{if(!gfDateOn())return"";const r=gfRange();if(r[0]&&r[1])return"Période : "+gfIsoToFr(r[0])+" → "+gfIsoToFr(r[1]);if(r[0])return"Depuis le "+gfIsoToFr(r[0]);return"Jusqu’au "+gfIsoToFr(r[1])};
 const gfPerKind=()=>{const r=gfRange();if(!r[0]&&!r[1])return"all";const m0=TODAY.slice(0,8)+"01",d30=coIso(new Date(Date.parse(TODAY+"T00:00:00Z")-29*864e5)),y0=TODAY.slice(0,4)+"-01-01";if(r[0]==m0&&r[1]==TODAY)return"month";if(r[0]==d30&&r[1]==TODAY)return"30";if(r[0]==y0&&r[1]==TODAY)return"year";return"cus"};
 const gfProdStock=nm=>{const k=gfNm(nm),allO=window.__gfAllOrders||((typeof S!=="undefined"&&S&&Array.isArray(S.orders))?S.orders:[]);return allO.filter(o=>gfNm(o.product)==k).reduce((a,o)=>a+stock(o),0)};
 const gfStkLevelForKg=kg=>{const min=(typeof S!=="undefined"&&S&&S.p)?(+S.p.min||0):0;if(kg<=0)return"out";if(min>0&&kg<min)return"low";return"in"};
@@ -5157,11 +5159,13 @@ window.__syncGfStock=function(){const st=gfStockInfo();document.querySelectorAll
 function gfOpenPanel(){if(document.documentElement.dataset.gfc=="1"&&window.__gfSet)window.__gfSet({gfcl:false})}
 function gfSaveSync(){if(GF.cat!="all")CO.cat=GF.cat;CO.prod=GF.prod;CO.auto=false;if(gfDateOn()){const r=gfRange();CO.per="cus";CO.from=r[0];CO.to=r[1]}else{CO.per="all";CO.from="";CO.to=""}try{localStorage.setItem(GFK,JSON.stringify(GF))}catch(x){}}
 function GFBAR(){if(!GFT.includes(tab))return"";const C=[["all","Tous les produits"],["grains","Grains"],["epices","Épices"]],P=[["","Tous"],...gfProds().map(p=>[p,p])],cn=GF.cat=="grains"?"Grains":GF.cat=="epices"?"Épices":"",col=document.documentElement.dataset.gfc=="1",st=gfStockInfo(),sc=gfStkCounts(),sk=gfStkLabel(GF.stk),pk=gfPerKind(),r=gfRange(),pt=gfPeriodTxt();
-return`<div class="gfb${gfOn()?" is-filtered":""}" role="group" aria-label="Filtre par genre et par produit"><div class="gfh"><div class="gfh-info"><span class="gfh-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="gfh-title">Filtre produits</span></div><div class="gfh-acts"><div class="gft-grp"><button type="button" class="gft-stk-btn" data-gf-stk-btn aria-pressed="${!!GF.stk}"><span class="gft-stk" data-gf-stk data-empty="${st.empty?"1":"0"}" data-low="${st.low?"1":"0"}"><span class="gft-stk-lbl">Stock</span><strong class="gft-stk-val" data-gf-stk-val>${esc(st.label)}</strong>${GF.stk?'<span class="gft-stk-tag">Filtré</span>':""}</span></button><span class="gft-sep" aria-hidden="true"></span><button type="button" class="gft gft-tog" data-gfx aria-expanded="${!col}" aria-controls="gfi"><span class="gft-lbl">${col?"Afficher le filtre":"Réduire le filtre"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div><div class="gfw"><div class="gfi" id="gfi"><div class="seg">${C.map(c=>`<button type="button" data-gf="c:${c[0]}" aria-pressed="${GF.cat==c[0]}" aria-selected="${GF.cat==c[0]}">${c[1]}</button>`).join("")}</div><div class="gfc">${P.map(p=>`<button type="button" class="gfp" data-gf="p:${esc(p[0])}" aria-pressed="${gfNm(GF.prod)==gfNm(p[0])}">${esc(p[1])}</button>`).join("")}</div><div class="gfb-stk" role="group" aria-label="Filtrer par état de stock"><span class="gfb-stk-lbl">Stock</span><button type="button" class="gfb-stk-btn" data-gf="stk:" aria-pressed="${!GF.stk}">Tous (${sc.total})</button><button type="button" class="gfb-stk-btn" data-gf="stk:in" aria-pressed="${GF.stk=="in"}">En stock · ${n(sc.inKg)} kg (${sc.inC})</button>${sc.lowC||GF.stk=="low"?`<button type="button" class="gfb-stk-btn" data-gf="stk:low" aria-pressed="${GF.stk=="low"}">Stock bas (${sc.lowC})</button>`:""}<button type="button" class="gfb-stk-btn" data-gf="stk:out" aria-pressed="${GF.stk=="out"}">Rupture · 0 kg (${sc.outC})</button></div><div class="gfb-per"><span class="gfb-stk-lbl">Période</span><div class="gfb-per-presets"><button type="button" class="gfb-stk-btn" data-gf-per="all" aria-pressed="${pk=="all"}">Toute</button><button type="button" class="gfb-stk-btn" data-gf-per="month" aria-pressed="${pk=="month"}">Ce mois</button><button type="button" class="gfb-stk-btn" data-gf-per="30" aria-pressed="${pk=="30"}">30 j</button><button type="button" class="gfb-stk-btn" data-gf-per="year" aria-pressed="${pk=="year"}">Année</button></div><div class="gfb-per-dates"><label><span>Du</span><input type="date" data-gf-date="from" value="${esc(r[0])}"${r[1]?` max="${esc(r[1])}"`:""} aria-label="Date de début de période"></label><label><span>Au</span><input type="date" data-gf-date="to" value="${esc(r[1])}"${r[0]?` min="${esc(r[0])}"`:""} aria-label="Date de fin de période"></label>${gfDateOn()?`<button type="button" class="gfb-per-clr" data-gf-per="all" title="Effacer la période" aria-label="Effacer la période">✕</button>`:""}</div></div></div></div>${gfOn()?`<div class="gfs"><span>Filtre actif : <b>${[cn,GF.prod,sk,pt].filter(Boolean).map(esc).join(" › ")}</b> — appliqué aux données, totaux et détails de tous les onglets.</span><button type="button" class="btn g s" data-gf="x">Réinitialiser le filtre</button></div>`:""}</div>`}
-document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("[data-gf-prodstk],[data-gf-stk-btn],[data-pd]"))return;const bp=e.target.closest&&e.target.closest("[data-gf-per]");if(bp){const p=bp.dataset.gfPer;if(p=="all"){GF.from="";GF.to=""}else if(p=="month"){GF.from=TODAY.slice(0,8)+"01";GF.to=TODAY}else if(p=="30"){GF.from=coIso(new Date(Date.parse(TODAY+"T00:00:00Z")-29*864e5));GF.to=TODAY}else if(p=="year"){GF.from=TODAY.slice(0,4)+"-01-01";GF.to=TODAY}gfSaveSync();R();return}const b=e.target.closest&&e.target.closest("[data-gf]");if(!b)return;const v=b.dataset.gf;
+return`<div class="gfb${gfOn()?" is-filtered":""}" role="group" aria-label="Filtre par genre et par produit"><div class="gfh"><div class="gfh-info"><span class="gfh-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></span><span class="gfh-title">Filtre produits</span></div><div class="gfh-acts"><div class="gft-grp"><button type="button" class="gft-stk-btn" data-gf-stk-btn aria-pressed="${!!GF.stk}"><span class="gft-stk" data-gf-stk data-empty="${st.empty?"1":"0"}" data-low="${st.low?"1":"0"}"><span class="gft-stk-lbl">Stock</span><strong class="gft-stk-val" data-gf-stk-val>${esc(st.label)}</strong>${GF.stk?'<span class="gft-stk-tag">Filtré</span>':""}</span></button><span class="gft-sep" aria-hidden="true"></span><button type="button" class="gft gft-tog" data-gfx aria-expanded="${!col}" aria-controls="gfi"><span class="gft-lbl">${col?"Afficher le filtre":"Réduire le filtre"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div></div><div class="gfw"><div class="gfi" id="gfi"><div class="seg">${C.map(c=>`<button type="button" data-gf="c:${c[0]}" aria-pressed="${GF.cat==c[0]}" aria-selected="${GF.cat==c[0]}">${c[1]}</button>`).join("")}</div><div class="gfc">${P.map(p=>`<button type="button" class="gfp" data-gf="p:${esc(p[0])}" aria-pressed="${gfNm(GF.prod)==gfNm(p[0])}">${esc(p[1])}</button>`).join("")}</div><div class="gfb-stk" role="group" aria-label="Filtrer par état de stock"><span class="gfb-stk-lbl">Stock</span><button type="button" class="gfb-stk-btn" data-gf="stk:" aria-pressed="${!GF.stk}">Tous (${sc.total})</button><button type="button" class="gfb-stk-btn" data-gf="stk:in" aria-pressed="${GF.stk=="in"}">En stock · ${n(sc.inKg)} kg (${sc.inC})</button>${sc.lowC||GF.stk=="low"?`<button type="button" class="gfb-stk-btn" data-gf="stk:low" aria-pressed="${GF.stk=="low"}">Stock bas (${sc.lowC})</button>`:""}<button type="button" class="gfb-stk-btn" data-gf="stk:out" aria-pressed="${GF.stk=="out"}">Rupture · 0 kg (${sc.outC})</button></div><div class="gfb-per"><span class="gfb-stk-lbl">Période</span><div class="gfb-per-presets"><button type="button" class="gfb-stk-btn" data-gf-per="all" aria-pressed="${pk=="all"}">Toute</button><button type="button" class="gfb-stk-btn" data-gf-per="month" aria-pressed="${pk=="month"}">Ce mois</button><button type="button" class="gfb-stk-btn" data-gf-per="30" aria-pressed="${pk=="30"}">30 j</button><button type="button" class="gfb-stk-btn" data-gf-per="year" aria-pressed="${pk=="year"}">Année</button></div><div class="gfb-per-dates"><label class="gfb-date-lbl"><span>Du</span><span class="gfb-date-box"><input type="text" class="gfb-date-txt" data-gf-date-txt="from" inputmode="numeric" maxlength="10" placeholder="jj/mm/aaaa" value="${esc(gfIsoToFr(r[0]))}" aria-label="Date de début de période (jj/mm/aaaa)"><span class="gfb-date-cal" data-gf-cal title="Choisir dans le calendrier"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><input type="date" class="gfb-date-native" tabindex="-1" data-gf-date="from" value="${esc(r[0])}"${r[1]?` max="${esc(r[1])}"`:""} aria-label="Sélecteur calendrier date de début"></span></span></label><label class="gfb-date-lbl"><span>Au</span><span class="gfb-date-box"><input type="text" class="gfb-date-txt" data-gf-date-txt="to" inputmode="numeric" maxlength="10" placeholder="jj/mm/aaaa" value="${esc(gfIsoToFr(r[1]))}" aria-label="Date de fin de période (jj/mm/aaaa)"><span class="gfb-date-cal" data-gf-cal title="Choisir dans le calendrier"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><input type="date" class="gfb-date-native" tabindex="-1" data-gf-date="to" value="${esc(r[1])}"${r[0]?` min="${esc(r[0])}"`:""} aria-label="Sélecteur calendrier date de fin"></span></span></label>${gfDateOn()?`<button type="button" class="gfb-per-clr" data-gf-per="all" title="Effacer la période" aria-label="Effacer la période">✕</button>`:""}</div></div></div></div>${gfOn()?`<div class="gfs"><span>Filtre actif : <b>${[cn,GF.prod,sk,pt].filter(Boolean).map(esc).join(" › ")}</b> — appliqué aux données, totaux et détails de tous les onglets.</span><button type="button" class="btn g s" data-gf="x">Réinitialiser le filtre</button></div>`:""}</div>`}
+document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("[data-gf-prodstk],[data-gf-stk-btn],[data-pd]"))return;const cal=e.target.closest&&e.target.closest("[data-gf-cal]");if(cal){const nat=cal.querySelector("[data-gf-date]");if(nat&&typeof nat.showPicker==="function"){try{nat.showPicker()}catch(_){}}return}const bp=e.target.closest&&e.target.closest("[data-gf-per]");if(bp){const p=bp.dataset.gfPer;if(p=="all"){GF.from="";GF.to=""}else if(p=="month"){GF.from=TODAY.slice(0,8)+"01";GF.to=TODAY}else if(p=="30"){GF.from=coIso(new Date(Date.parse(TODAY+"T00:00:00Z")-29*864e5));GF.to=TODAY}else if(p=="year"){GF.from=TODAY.slice(0,4)+"-01-01";GF.to=TODAY}gfSaveSync();R();return}const b=e.target.closest&&e.target.closest("[data-gf]");if(!b)return;const v=b.dataset.gf;
 if(v=="x")Object.assign(GF,{cat:"all",prod:"",stk:"",from:"",to:""});else if(v.slice(0,2)=="c:"){GF.cat=v.slice(2);if(GF.prod&&GF.cat!="all"&&catOf(GF.prod)!=GF.cat)GF.prod=""}else if(v.slice(0,2)=="p:")GF.prod=v.slice(2);else if(v.slice(0,4)=="stk:"){const nv=v.slice(4);GF.stk=(GF.stk==nv&&nv!=="")?"":nv;if(GF.prod&&GF.stk&&!gfStkMatchFor(GF.prod,GF.stk))GF.prod=""}else if(v=="tr")GF.tr=GF.tr?0:1;else if(v.slice(0,2)=="v:")GF.cv=v.slice(2);
 gfSaveSync();R()});
-document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.gfDate)return;const k=t.dataset.gfDate;GF[k]=t.value||"";if(GF.from&&GF.to&&GF.from>GF.to){if(k=="from")GF.to=GF.from;else GF.from=GF.to}gfSaveSync();R()});
+const applyGfDate=(k,iso)=>{GF[k]=iso||"";if(GF.from&&GF.to&&GF.from>GF.to){if(k=="from")GF.to=GF.from;else GF.from=GF.to}gfSaveSync();R()};
+document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.gfDate){applyGfDate(t.dataset.gfDate,t.value);return}if(t.dataset.gfDateTxt){const k=t.dataset.gfDateTxt,iso=gfFrToIso(t.value);if(iso===null){t.value=gfIsoToFr(GF[k]||"");if(typeof window.saasToast==="function")window.saasToast("Format attendu : jj/mm/aaaa (ex. 03/12/2026).","no");return}applyGfDate(k,iso)}});
+document.addEventListener("keydown",e=>{const t=e.target;if(e.key==="Enter"&&t&&t.dataset&&t.dataset.gfDateTxt){e.preventDefault();t.blur()}});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gf-stk-btn]");if(!b)return;e.preventDefault();e.stopImmediatePropagation();const st=gfStockInfo(),target=gfStkLevelForKg(st.kg);if(GF.stk===target){GF.stk=""}else{GF.stk=target;gfOpenPanel()}gfSaveSync();R()});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gf-prodstk]");if(!b)return;e.preventDefault();e.stopImmediatePropagation();const nm=b.dataset.gfProdstk,kg=gfProdStock(nm),nv=gfStkLevelForKg(kg);if(gfNm(GF.prod)==gfNm(nm)&&GF.stk==nv){GF.prod="";GF.stk=""}else{GF.prod=nm;GF.stk=nv;if(GF.cat!="all"&&catOf(nm)!=GF.cat)GF.cat="all";gfOpenPanel()}gfSaveSync();R()});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-gfx]");if(!b)return;if(window.__gfSet)window.__gfSet({gfcl:document.documentElement.dataset.gfc!="1"})});
@@ -5185,9 +5189,9 @@ const ppK=s=>gfNm(String(s||"").trim()||"Sans produit");
 function ppLines(nm){const allO=window.__gfAllOrders||S.orders,k=ppK(nm),L=[];allO.filter(o=>ppK(o.product)==k).forEach(o=>payLines(o).forEach(l=>{if(gfDateOn()){const dt=l.k==="adv"?odate(o):l.k==="chgpd"?((o.chg&&o.chg.d)||odate(o)):l.k==="dchpd"?((o.dch&&o.dch.d)||odate(o)):(coWhen(o,CO_K[l.k])||odate(o));if(!gfInDate(dt))return}L.push(Object.assign({o},l))}));return L}
 function ppDels(nm){const allO=window.__gfAllOrders||S.orders,allD=window.__gfAllDeliv||S.deliv,k=ppK(nm);return allD.filter(d=>!gfDateOn()||gfInDate(d.date)).map(d=>({d,o:allO.find(x=>x.id==d.oid)})).filter(x=>x.o&&ppK(x.o.product)==k).sort((a,b)=>String(b.d.date).localeCompare(String(a.d.date))||b.d.id-a.d.id)}
 function ppAchT(L){if(!L.length)return`<p class="mut">Aucun montant pour cette sélection.</p>`;const T=L.reduce((a,l)=>({tot:a.tot+l.tot,paid:a.paid+l.paid,re:a.re+l.re}),{tot:0,paid:0,re:0});
-return`<div class="tw"><table><thead><tr><th>Lot</th><th>Poste</th><th>Intervenant</th><th class="n">Total</th><th class="n">Payé</th><th class="n">Reste</th></tr></thead><tbody>${L.map(l=>{const who=l.who&&l.who!=="—",whoKind=l.k==="adv"?"sup":l.k==="tpd"?"trp":"w";return`<tr class="ppd-row" tabindex="0" data-pp-go="ord||o-${l.o.id}" title="Ouvrir le lot ${esc(lotN(l.o))} dans Commandes et lots"><td><button type="button" class="lkb" data-pp-go="ord||o-${l.o.id}" title="Ouvrir la commande du lot ${esc(lotN(l.o))}">${esc(lotN(l.o))}</button></td><td><button type="button" class="lkb" data-pp-drill="ach" data-pp-v="t" data-pp-k="${esc(l.t)}" title="Filtrer par poste : ${esc(l.t)}">${esc(l.t)}</button>${l.ok?"":' <span class="pill wa">à venir</span>'}</td><td>${who?`<button type="button" class="lkb" data-pp-who="${whoKind}" data-pp-val="${esc(l.who)}" data-pp-oid="${l.o.id}" title="${whoKind=="sup"?"Voir la fiche fournisseur":whoKind=="trp"?"Voir les trajets / transporteur":"Filtrer par intervenant"} : ${esc(l.who)}">${esc(l.who)}</button>`:"—"}</td><td class="n"><button type="button" class="lkb" data-pp-drill="ach" data-pp-v="l" data-pp-k="${esc(lotN(l.o))}" title="Filtrer l’achat sur le lot ${esc(lotN(l.o))}">${f(l.tot)}</button></td><td class="n"><button type="button" class="lkb" data-pp-spay="${l.o.id}" title="Gérer les paiements du lot ${esc(lotN(l.o))}">${f(l.paid)}</button></td><td class="n${l.re>0?" no":""}">${l.re>0?`<button type="button" class="lkb no" data-pp-spay="${l.o.id}" title="Payer le reste sur le lot ${esc(lotN(l.o))}">${f(l.re)}</button>`:'<button type="button" class="lkb ok" data-pp-spay="${l.o.id}" title="Voir ou corriger le paiement">Soldé</button>'}</td></tr>`}).join("")}<tr class="co-tot"><td>Total</td><td></td><td></td><td class="n">${f(T.tot)}</td><td class="n">${f(T.paid)}</td><td class="n">${f(T.re)}</td></tr></tbody></table></div>`}
+return`<div class="tw"><table><thead><tr><th>Lot</th><th>Poste</th><th>Intervenant</th><th class="n">Total</th><th class="n">Payé</th><th class="n">Reste</th></tr></thead><tbody>${L.map(l=>{const who=l.who&&l.who!=="—",whoKind=l.k==="adv"?"sup":l.k==="tpd"?"trp":"w";return`<tr class="ppd-row" tabindex="0" data-pp-go="ord||o-${l.o.id}" title="Ouvrir le lot ${esc(lotN(l.o))} dans Commandes et lots"><td><button type="button" class="saas-lot-btn" data-lot-pop="${l.o.id}" title="Ouvrir la fiche détaillée du lot ${esc(lotN(l.o))}">${esc(lotN(l.o))}</button></td><td><button type="button" class="lkb" data-pp-drill="ach" data-pp-v="t" data-pp-k="${esc(l.t)}" title="Filtrer par poste : ${esc(l.t)}">${esc(l.t)}</button>${l.ok?"":' <span class="pill wa">à venir</span>'}</td><td>${who?`<button type="button" class="lkb" data-pp-who="${whoKind}" data-pp-val="${esc(l.who)}" data-pp-oid="${l.o.id}" title="${whoKind=="sup"?"Voir la fiche fournisseur":whoKind=="trp"?"Voir les trajets / transporteur":"Filtrer par intervenant"} : ${esc(l.who)}">${esc(l.who)}</button>`:"—"}</td><td class="n"><button type="button" class="lkb" data-pp-drill="ach" data-pp-v="l" data-pp-k="${esc(lotN(l.o))}" title="Filtrer l’achat sur le lot ${esc(lotN(l.o))}">${f(l.tot)}</button></td><td class="n"><button type="button" class="lkb" data-pp-spay="${l.o.id}" title="Gérer les paiements du lot ${esc(lotN(l.o))}">${f(l.paid)}</button></td><td class="n${l.re>0?" no":""}">${l.re>0?`<button type="button" class="lkb no" data-pp-spay="${l.o.id}" title="Payer le reste sur le lot ${esc(lotN(l.o))}">${f(l.re)}</button>`:'<button type="button" class="lkb ok" data-pp-spay="${l.o.id}" title="Voir ou corriger le paiement">Soldé</button>'}</td></tr>`}).join("")}<tr class="co-tot"><td>Total</td><td></td><td></td><td class="n">${f(T.tot)}</td><td class="n">${f(T.paid)}</td><td class="n">${f(T.re)}</td></tr></tbody></table></div>`}
 function ppVenT(R){if(!R.length)return`<p class="mut">Aucune livraison pour ce produit.</p>`;const T=R.reduce((a,x)=>{const ca=due(x.d),cg=x.d.kg*cpk(x.o);return{kg:a.kg+(+x.d.kg||0),ca:a.ca+ca,cg:a.cg+cg,fl:a.fl+dfee(x.d),enc:a.enc+(+x.d.paid||0)}},{kg:0,ca:0,cg:0,fl:0,enc:0});
-return`<div class="tw"><table><thead><tr><th>Date</th><th>Client</th><th>Lot</th><th class="n">kg</th><th class="n">Prix / kg</th><th class="n">Montant</th><th class="n">Coût de revient</th><th class="n">Marge</th><th class="n">Transport</th><th class="n">Encaissé</th><th class="n">Reste</th></tr></thead><tbody>${R.map(x=>{const ca=due(x.d),cg=x.d.kg*cpk(x.o),mn=ca-cg,rr=rest(x.d),cl=x.d.client||"";return`<tr class="ppd-row" tabindex="0" data-pp-go="liv||d-${x.d.id}" title="Ouvrir la livraison dans Livraisons et paiements"><td><button type="button" class="lkb" data-pp-go="liv||d-${x.d.id}" title="Ouvrir cette livraison">${coDt(x.d.date)}</button></td><td>${cl?`<button type="button" class="lkb" data-pp-cli="${esc(cl)}" title="Ouvrir la fiche client : ${esc(cl)}">${esc(cl)}</button>`:"—"}</td><td><button type="button" class="lkb" data-pp-go="ord||o-${x.o.id}" title="Ouvrir le lot ${esc(lotN(x.o))}">${esc(lotN(x.o))}</button></td><td class="n">${n(x.d.kg)}</td><td class="n">${f(x.d.price)}</td><td class="n"><button type="button" class="lkb" data-pp-go="liv||d-${x.d.id}" title="Voir la livraison">${f(ca)}</button></td><td class="n"><button type="button" class="lkb" data-pp-cout="${esc(x.o.product||"")}" data-pp-lot="${esc(lotN(x.o))}" title="Voir le coût de revient du lot">${f(cg)}</button></td><td class="n${mn<0?" no":""}">${f(mn)}</td><td class="n">${dfee(x.d)>0?`<button type="button" class="lkb" data-pp-go="liv||${x.d.trip?"t-"+x.d.trip:"d-"+x.d.id}" title="Voir le trajet de livraison">${f(dfee(x.d))}</button>`:f(0)}</td><td class="n">${f(x.d.paid)}</td><td class="n">${rr>0?`<button type="button" class="lkb no" data-pp-pay="${x.d.id}" title="Encaisser ${f(rr)}">${f(rr)}</button>`:`<button type="button" class="lkb ok" data-pp-go="liv||d-${x.d.id}" title="Livraison soldée · voir">Soldé</button>`}</td></tr>`}).join("")}<tr class="co-tot"><td>Total</td><td></td><td></td><td class="n">${n(T.kg)}</td><td></td><td class="n">${f(T.ca)}</td><td class="n">${f(T.cg)}</td><td class="n">${f(T.ca-T.cg)}</td><td class="n">${f(T.fl)}</td><td class="n">${f(T.enc)}</td><td class="n">${f(T.ca-T.enc)}</td></tr></tbody></table></div>`}
+return`<div class="tw"><table><thead><tr><th>Date</th><th>Client</th><th>Lot</th><th class="n">kg</th><th class="n">Prix / kg</th><th class="n">Montant</th><th class="n">Coût de revient</th><th class="n">Marge</th><th class="n">Transport</th><th class="n">Encaissé</th><th class="n">Reste</th></tr></thead><tbody>${R.map(x=>{const ca=due(x.d),cg=x.d.kg*cpk(x.o),mn=ca-cg,rr=rest(x.d),cl=x.d.client||"";return`<tr class="ppd-row" tabindex="0" data-pp-go="liv||d-${x.d.id}" title="Ouvrir la livraison dans Livraisons et paiements"><td><button type="button" class="lkb" data-pp-go="liv||d-${x.d.id}" title="Ouvrir cette livraison">${coDt(x.d.date)}</button></td><td>${cl?`<button type="button" class="lkb" data-pp-cli="${esc(cl)}" title="Ouvrir la fiche client : ${esc(cl)}">${esc(cl)}</button>`:"—"}</td><td><button type="button" class="saas-lot-btn" data-lot-pop="${x.o.id}" title="Ouvrir la fiche détaillée du lot ${esc(lotN(x.o))}">${esc(lotN(x.o))}</button></td><td class="n">${n(x.d.kg)}</td><td class="n">${f(x.d.price)}</td><td class="n"><button type="button" class="lkb" data-pp-go="liv||d-${x.d.id}" title="Voir la livraison">${f(ca)}</button></td><td class="n"><button type="button" class="lkb" data-pp-cout="${esc(x.o.product||"")}" data-pp-lot="${esc(lotN(x.o))}" title="Voir le coût de revient du lot">${f(cg)}</button></td><td class="n${mn<0?" no":""}">${f(mn)}</td><td class="n">${dfee(x.d)>0?`<button type="button" class="lkb" data-pp-go="liv||${x.d.trip?"t-"+x.d.trip:"d-"+x.d.id}" title="Voir le trajet de livraison">${f(dfee(x.d))}</button>`:f(0)}</td><td class="n">${f(x.d.paid)}</td><td class="n">${rr>0?`<button type="button" class="lkb no" data-pp-pay="${x.d.id}" title="Encaisser ${f(rr)}">${f(rr)}</button>`:`<button type="button" class="lkb ok" data-pp-go="liv||d-${x.d.id}" title="Livraison soldée · voir">Soldé</button>`}</td></tr>`}).join("")}<tr class="co-tot"><td>Total</td><td></td><td></td><td class="n">${n(T.kg)}</td><td></td><td class="n">${f(T.ca)}</td><td class="n">${f(T.cg)}</td><td class="n">${f(T.ca-T.cg)}</td><td class="n">${f(T.fl)}</td><td class="n">${f(T.enc)}</td><td class="n">${f(T.ca-T.enc)}</td></tr></tbody></table></div>`}
 let ppdState=null,ppdGeom=null;
 window.__ppdgReset=function(){const d=$("#dg");if(!d)return;if(d._ppdgCleanup){try{d._ppdgCleanup()}catch(_){}d._ppdgCleanup=null}d.classList.remove("ppdg","ppdg-pos","ppdg-max","ppdg-dragging");["width","height","left","top","right","bottom","maxWidth","maxHeight","margin","transform"].forEach(p=>d.style.removeProperty(p));d.querySelectorAll(".ppdg-rz").forEach(el=>el.remove())};
 function ppdgBuildChrome(d,fm){
@@ -5854,6 +5858,55 @@ paint(1)}})}
 /* modification d’un lot en stock (code de sécurité) */
 function stkForm(o){const sk=(o.wSteps&&o.wSteps.stg&&o.wSteps.stg.saved)?"stg":"rec",ws0=o.wSteps&&o.wSteps[sk]&&o.wSteps[sk].saved?o.wSteps[sk]:null,recInit=ws0?ws0.rec:o.rec,hasRecField=o.rec>0||!!ws0;dlg("Modifier le lot "+esc(lotN(o)),dlS()+dlZ()+fld("Fournisseur","supplier",o.supplier,"text",'required list="dl-sup"')+fld("Produit","product",o.product,"text","required")+`<div class="f2">${fld("Numéro de lot","lot",lotN(o),"text","required")}${fld("Zone (A à Z)","loc",o.loc,"text",'required list="dl-zone"')}${fld("Humidité (%)","hum",o.hum??"","number",'min="0" max="100" step="0.1"')}${hasRecField?fld("Poids reçu (kg)","rec",recInit,"number",'min="0" required'):fld("Pertes estimées (%)","loss",o.loss,"number",'min="0" max="50" step="0.1"')}</div>`+fld("Date de péremption (facultatif)","exp",qdLx(o).exp||"","date"),
 r=>{Object.assign(o,{supplier:r.supplier.trim(),product:r.product.trim(),lot:r.lot.trim(),loc:zn(r.loc),hum:r.hum===""?null:+r.hum});if(r.rec!==undefined){const wc=wChain(o),exp=(wc.map[sk]&&wc.map[sk].exp)||wRound(rice(o)),ls=(o.wSteps&&o.wSteps[sk]&&o.wSteps[sk].lossKg)||0;recWeightStep(o,sk,{exp,rec:+r.rec,lossKg:ls,d:TODAY});o.rec=wChain(o).map[sk].out;o.loss=rice(o)>0?Math.round((rice(o)-o.rec)/rice(o)*10000)/100:0}else{o.loss=+r.loss||0}if(r.exp!==undefined)qdLx(o).exp=r.exp||"";save();R()},{chk:fd=>zc(fd)||(fd.has("rec")?recChk(o,fd,true,sk):"")})}
+/* ajout manuel d’un nouveau lot directement en stock */
+function stkAddForm(){
+  const dlP=`<datalist id="dl-prod">${[...S.prods].sort((a,b)=>nm(a.name,b.name)).map(p=>`<option value="${esc(p.name)}" label="${p.cat=="epices"?"Épices":"Grains"}"></option>`).join("")}</datalist>`;
+  const defProd=(typeof GF!=="undefined"&&GF.prod)?GF.prod:(S.prods[0]?.name||"");
+  dlg("Enregistrer un nouveau lot en stock",
+    dlP+dlZ()+dlL()+dlS()+
+    fld("Nom du produit","product",defProd,"text",'required list="dl-prod" placeholder="Sélectionner ou saisir un produit"')+
+    `<div class="f2">${fld("Quantité initiale (kg)","kg","","number",'min="0.1" step="0.1" required')}${fld("Date de réception","sd",TODAY,"date",`required max="${TODAY}"`)}</div>`+
+    `<div class="f2">${fld("Numéro de lot","lot",lotNext(),"text",'required list="dl-lot"')}${fld("Emplacement (zone A à Z)","loc",zoneNext(),"text",'required list="dl-zone"')}</div>`+
+    `<div class="f2">${fld("Humidité mesurée (%)","hum","","number",'min="0" max="100" step="0.1" placeholder="Ex. 12,5" required')}${fld("Date de péremption","exp","","date")}</div>`+
+    `<div class="f2">${fld("Fournisseur / Origine (fac.)","supplier","Stock manuel","text",'list="dl-sup"')}${fld("Prix d’achat unitaire (Ar/kg, fac.)","price","","number",'min="0"')}</div>`+
+    `<label class="chk"><input type="checkbox" name="paidFull" checked><span>Lot déjà réglé (sans dette fournisseur à payer)</span></label>`+
+    `<p class="mut">Le lot est enregistré dans le stock FIFO avec sa date de réception et sa traçabilité complète.</p>`,
+    r=>{
+      const rawP=(r.product||"").trim(),exP=prodOf(rawP);
+      let prodName=rawP;
+      if(exP)prodName=exP.name;
+      else if(prodName){S.prods.push({id:nid(S.prods),name:prodName,t:[],cat:catGuess(prodName),d:TODAY,ts:Date.now()})}
+      const qty=wRound(+r.kg||0),unitPrice=Math.max(0,+r.price||0),locZone=zn(r.loc)||"Zone A",entDate=r.sd||TODAY;
+      const supName=(r.supplier||"").trim()||"Stock manuel",lotCode=(r.lot||"").trim()||lotNext(),humVal=r.hum===""?null:+r.hum;
+      const newOrd={
+        id:nid(S.orders),lot:lotCode,supplier:supName,product:prodName,kg:qty,price:unitPrice,
+        adv:r.paidFull?Math.round(qty*unitPrice):0,rend:100,decor:0,tdec:false,ttri:false,trc:0,trp:0,
+        mode:"own",tm:"man",tman:0,loss:0,rec:qty,stage:4,stg:true,hum:humVal,loc:locZone,tid:0,
+        d:entDate,od:entDate,sd:entDate,notes:"Lot ajouté manuellement en stock",manualStock:true,
+        hasChg:false,hasDch:false,
+        wSteps:{stg:{exp:qty,rec:qty,lossKg:0,freinte:0,out:qty,saved:true,d:entDate,ts:Date.now()}},
+        wHist:[{step:"stg",label:"Stockage",d:entDate,ts:Date.now(),by:CU||"",exp:qty,rec:qty,lossKg:0,freinte:0,out:qty}]
+      };
+      S.orders.push(newOrd);
+      const lx=qdLx(newOrd);
+      lx.rec=entDate;
+      if(r.exp)lx.exp=r.exp;
+      save();
+      R();
+      if(typeof window.saasToast==="function")window.saasToast("Lot "+lotN(newOrd)+" enregistré en stock ("+n(qty)+" kg · "+locZone+").","ok");
+    },
+    {label:"Enregistrer le lot",chk:fd=>{
+      if(!(fd.get("product")||"").trim())return"Saisissez ou sélectionnez le nom du produit.";
+      if(!(+fd.get("kg")>0))return"Saisissez une quantité initiale supérieure à 0 kg.";
+      if(!(fd.get("sd")||"").trim())return"Saisissez la date de réception.";
+      if(!(fd.get("lot")||"").trim())return"Saisissez le numéro de lot.";
+      const zm=zc(fd);if(zm)return zm;
+      const hs=String(fd.get("hum")??"").trim();
+      if(!hs||isNaN(+hs)||+hs<0||+hs>100)return"Saisissez une humidité mesurée valide (entre 0 et 100 %).";
+      return"";
+    }}
+  );
+}
 /* répartition FIFO : lot choisi d’abord, puis lots les plus anciens */
 function alloc(lo,lk){const rem={},ord=inStock().map(o=>{rem[o.id]=stock(o);return o.id}),res=[];
 lo.forEach((x,i)=>{let need=+lk[i]||0;const parts=[],first=+x;for(const id of[first,...ord.filter(y=>y!=first)]){if(need<=1e-9)break;const t=Math.min(need,rem[id]||0);if(t>0){parts.push({oid:id,kg:t});rem[id]-=t;need-=t}}res.push({parts,short:need})});return res}
@@ -5963,7 +6016,7 @@ else if(a=="sadd")pf("sup");else if(a=="sedit")pf("sup",S.sup.find(x=>x.id==i));
 else if(a=="cadd")pf("cli");else if(a=="cedit")pf("cli",S.clients.find(x=>x.id==i));else if(a=="cdel")pdel("cli",i);
 else if(a=="dedit")dedit(i);else if(a=="tedit")tedit(i);else if(a=="ddel")ddel(i);
 else if(a=="tview")tview(i);else if(a=="tadd")trForm();else if(a=="tredit")trForm(tOf(i));else if(a=="tdel")tdel(i);
-else if(a=="bk")bkForm();else if(a=="siteReset")siteResetAsk();else if(a=="siteRestore")siteRestoreAsk();else if(a=="sted")stkForm(o);else if(a=="pin")pinForm();else if(a=="dec")decForm(o,false);else if(a=="tri")triForm(o,false);else if(a=="pradd")prodForm();else if(a=="predit")prodForm(S.prods.find(x=>x.id==i));else if(a=="prdel")prodDel(i);else if(a=="rec")recForm(o,{},true);else if(a=="trn")trnForm(o,false);else if(a=="spay")spay(o);else if(a=="dsadd")dsForm(i);else if(a=="dsed"){const x=S.disp.find(y=>y.id==i);dsForm(S.clients.find(c=>c.name==x.client).id,x)}else if(a=="dsdel")scDel("disp",i,"ce dossier");else if(a=="dsres")secure(()=>{S.disp.find(y=>y.id==i).st="resolu";save();R()});else if(a=="enadd")enForm(i);else if(a=="ened"){const x=S.eng.find(y=>y.id==i);enForm(S.clients.find(c=>c.name==x.client).id,x)}else if(a=="endel")scDel("eng",i,"cet engagement");else if(a=="enok"||a=="enko")secure(()=>{S.eng.find(y=>y.id==i).st=a=="enok"?"tenu":"non tenu";save();R()})});
+else if(a=="bk")bkForm();else if(a=="siteReset")siteResetAsk();else if(a=="siteRestore")siteRestoreAsk();else if(a=="sted")stkForm(o);else if(a=="stkadd")stkAddForm();else if(a=="pin")pinForm();else if(a=="dec")decForm(o,false);else if(a=="tri")triForm(o,false);else if(a=="pradd")prodForm();else if(a=="predit")prodForm(S.prods.find(x=>x.id==i));else if(a=="prdel")prodDel(i);else if(a=="rec")recForm(o,{},true);else if(a=="trn")trnForm(o,false);else if(a=="spay")spay(o);else if(a=="dsadd")dsForm(i);else if(a=="dsed"){const x=S.disp.find(y=>y.id==i);dsForm(S.clients.find(c=>c.name==x.client).id,x)}else if(a=="dsdel")scDel("disp",i,"ce dossier");else if(a=="dsres")secure(()=>{S.disp.find(y=>y.id==i).st="resolu";save();R()});else if(a=="enadd")enForm(i);else if(a=="ened"){const x=S.eng.find(y=>y.id==i);enForm(S.clients.find(c=>c.name==x.client).id,x)}else if(a=="endel")scDel("eng",i,"cet engagement");else if(a=="enok"||a=="enko")secure(()=>{S.eng.find(y=>y.id==i).st=a=="enok"?"tenu":"non tenu";save();R()})});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-spd],[data-smt],[data-sfl],[data-cm],[data-cd],[data-cf],[data-cv]");if(!b)return;const D=b.dataset;if(D.spd)spd=D.spd;else if(D.smt)smt=D.smt;else if(D.sfl)sfl=D.sfl;else if(D.cv)calV=D.cv;else if(D.cf)calF[D.cf]=calF[D.cf]?0:1;else if(D.cd){calD=D.cd;calM=D.cd.slice(0,7)}else if(D.cm){if(D.cm=="today"){calM=TODAY.slice(0,7);calD=TODAY}else{let[y,m]=calM.split("-").map(Number);m+=D.cm=="next"?1:-1;if(m<1){m=12;y--}if(m>12){m=1;y++}calM=y+"-"+String(m).padStart(2,"0");calD=""}}R()});
 document.addEventListener("change",e=>{const t=e.target;if(t.matches("[data-hu]")){hu=t.value;hm=40;hfx="fd";R()}else if(t.matches("[data-hsrc]")){hsc=t.value;hm=40;hfx="fd";R()}else if(t.matches("[data-hd]")){if(t.dataset.hd=="from")hdf=t.value;else hdt=t.value;hm=40;hfx="fd";R()}});
 document.addEventListener("input",e=>{const t=e.target;if(!t.matches("[data-hq]")||e.isComposing)return;hq=t.value;hm=40;const p=t.selectionStart;R();const i=$("[data-hq]");if(i){i.focus();try{i.setSelectionRange(p,p)}catch(_){}}});
@@ -6118,7 +6171,7 @@ return`<div class="tvk"><div style="--i:0" class="lkc" role="button" tabindex="0
 <div class="tvf" role="group" aria-label="Filtrer les mois">${[["all","Tous les mois"],["soud","Soudure"],["crit","Mois critiques"]].map(c=>`<button type="button" data-tf="${c[0]}" aria-pressed="${fl==c[0]}">${c[1]}</button>`).join("")}</div>
 <div class="tvg">${L.map(x=>{const i=M.indexOf(x);return`<details class="tvm${x.b<0?" cr":""}" style="--i:${i}"><summary><span class="tvmn">${mlab(x)}${x.s?'<em class="bd w">Soudure</em>':""}${x.b<0?'<em class="bd n">Critique</em>':""}</span><b class="${x.b<0?"neg":"pos"}">${f(x.b)}</b><span class="tvbar"><i style="width:${x.i/mxf*100}%"></i><i class="o" style="width:${x.o/mxf*100}%"></i></span></summary><div class="tvd"><div><h5>Entrées · ${f(x.i)}</h5>${li(x.ins)}</div><div><h5>Sorties · ${f(x.o)}</h5>${li(x.outs)}</div></div></details>`}).join("")||'<p class="mut">Aucun mois ne correspond à ce filtre.</p>'}</div>`}
 function treCU(){document.querySelectorAll("#tre-out [data-cu]").forEach(el=>{const v=+el.dataset.cu,t0=performance.now();if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;const st=t=>{const p=Math.min(1,(t-t0)/600);el.textContent=f(v*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(st);else el.textContent=f(v)};requestAnimationFrame(st)})}
-function treRef(){const o=$("#tre-out");if(o){o.innerHTML=trePaint();treCU()}}
+function treRef(){const o=$("#tre-out");if(o){o.innerHTML=trePaint();treCU()}if(typeof window.__refreshTrePdfSheet==="function")window.__refreshTrePdfSheet()}
 document.addEventListener("input",e=>{const t=e.target;if(!t.dataset||!t.dataset.sk||!t.closest("#tre-ctl"))return;const s=treS();s[t.dataset.sk]=+t.value;t.parentElement.querySelector("b").textContent=t.dataset.sk=="d"?t.value+" mois":(+t.value>0?"+":"")+t.value+" %";treRef()});
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-tf],#tre-rs");if(!b)return;const s=treS();if(b.id=="tre-rs"){s.d=s.p=s.f=0;R()}else{s.fl=b.dataset.tf;treRef()}});
 document.addEventListener("pointermove",e=>{const tp=$("#tre-tip");if(!tp||!treso.last)return;const h=e.target.closest&&e.target.closest("[data-ti]");if(!h){tp.hidden=true;return}const x=treso.last.M[+h.dataset.ti],r=h.closest(".tvch").getBoundingClientRect();tp.hidden=false;tp.innerHTML=`<b>${mlab(x)}</b><br>Entrées ${f(x.i)}<br>Sorties ${f(x.o)}<br>Solde <b class="${x.b<0?"neg":"pos"}">${f(x.b)}</b>`;tp.style.left=Math.max(0,Math.min(r.width-170,e.clientX-r.left-80))+"px"});
@@ -7332,11 +7385,18 @@ html[data-gfc="1"] .gfb .gft svg{transform:rotate(-90deg)}
 .gfb-per-presets{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
 .gfb-per-dates{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .gfb-per-dates label{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:calc(12px*var(--font-scale,1));font-weight:600;color:var(--mut)}
-.gfb-per-dates input[type="date"]{width:auto;min-width:132px;min-height:30px;padding:3px 8px;border:1px solid var(--saas-bd,var(--ln));border-radius:7px;background:var(--inp,var(--sf));color:var(--ink);font:inherit;font-size:calc(12px*var(--font-scale,1));font-variant-numeric:tabular-nums;margin:0}
-.gfb-per-dates input[type="date"]:focus-visible{outline:2px solid var(--p);outline-offset:1px;border-color:var(--p)}
+.gfb-date-box{position:relative;display:inline-flex;align-items:center;background:var(--inp,var(--sf));border:1px solid var(--saas-bd,var(--ln));border-radius:7px;min-height:30px;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.gfb-date-box:focus-within{outline:2px solid var(--p);outline-offset:1px;border-color:var(--p)}
+.gfb-per-dates label input.gfb-date-txt{display:block;width:96px;min-width:0;min-height:28px;border:0;border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:calc(12px*var(--font-scale,1));font-variant-numeric:tabular-nums;padding:3px 4px 3px 8px;margin:0;box-shadow:none;outline:none}
+.gfb-per-dates label input.gfb-date-txt:focus,.gfb-per-dates label input.gfb-date-txt:focus-visible{border:0;box-shadow:none;outline:none}
+.gfb-per-dates label input.gfb-date-txt::placeholder{color:var(--mut);opacity:.75}
+.gfb-date-cal{position:relative;display:inline-grid;place-items:center;width:28px;height:28px;color:var(--mut);cursor:pointer;flex:0 0 auto;border-left:1px solid color-mix(in srgb,var(--saas-bd,var(--ln)) 70%,transparent);transition:color .15s,background .15s}
+.gfb-date-cal:hover{color:var(--p);background:color-mix(in srgb,var(--p) 8%,transparent)}
+.gfb-date-cal svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.gfb-per-dates label input.gfb-date-native{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;border:0;cursor:pointer;box-shadow:none}
 .gfb-per-clr{display:inline-grid;place-items:center;width:28px;height:28px;border:1px solid var(--saas-bd,var(--ln));border-radius:7px;background:var(--saas-sf-sub,var(--sf));color:var(--mut);font-size:12px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
 .gfb-per-clr:hover{color:var(--no);border-color:color-mix(in srgb,var(--no) 40%,var(--saas-bd,var(--ln)));background:color-mix(in srgb,var(--no) 8%,transparent)}
-@media(max-width:640px){.gfb-per{gap:6px}.gfb-per-dates{width:100%}.gfb-per-dates label{flex:1 1 130px}.gfb-per-dates input[type="date"]{width:100%;min-height:36px}.gfb-per-clr{min-width:36px;min-height:36px}.pp-stk-btn{min-height:36px;padding:4px 10px}}
+@media(max-width:640px){.gfb-per{gap:6px}.gfb-per-dates{width:100%}.gfb-per-dates label{flex:1 1 138px}.gfb-date-box{flex:1;min-height:36px}.gfb-per-dates label input.gfb-date-txt{width:100%;min-height:34px}.gfb-date-cal{width:34px;height:34px}.gfb-per-clr{min-width:36px;min-height:36px}.pp-stk-btn{min-height:36px;padding:4px 10px}}
 html .gfb .gfh,html .gfb .gfi{zoom:var(--gf-s,1)}
 .gfb .gfw{display:grid;grid-template-rows:1fr;width:100%;max-width:100%;opacity:1;visibility:visible;transition:grid-template-rows .28s cubic-bezier(.22,1,.36,1),opacity .22s ease,visibility 0s}
 html[data-gft="1"] .gfb .gfw>.gfi{overflow:hidden;padding:2px;margin:-2px}
@@ -7361,8 +7421,8 @@ html body .nvg.fr:not(.drag) button{cursor:grab}
 html body .nvg.nvp:not(.fr) button{cursor:pointer}
 @media(prefers-reduced-motion:reduce){html body .nvg.nvf{transition:none}}
 /* « Modifier la couleur de tout type de bouton » : couvre tous les types de boutons (.btn, .btn.g, .btn.d, .ib, .sp, .chip, .gfp, .gft, .seg, .saas-tabs, sidebar, mobile nav, dialogs, #nvg) */
-html[data-nvall="1"] :is(button,.btn,.btn.g,.btn.s,.btn.d,.btn.pay,.btn.ibt,.ib,.sp,.chip,.gfp,.gft,.oxb,.vwr,.nvb,#sbtog,main#m .btn,main#m .btn.g,main#m .btn.d,.win .btn,.win .btn.g,.win .btn.d,dialog .btn,dialog .btn.g,dialog .btn.d,main#m .seg button,.win .seg button,.saas-tabs button,.vwm button,.vwc button,.vwf button,#nav.tsb .tsb-item,#nav.tsb .tsb-col-btn,#nav.tsb .tsb-help-btn,#nav.tsb .tsb-help-rail-btn,.tsb-mob-nav .tsb-mob-tab,.tsb-pop .tsb-pop-item,#stwin .st-tabs button):not(.swatch,.sbd,.rdc,.lkc,.me,.gwb,.tsb-grp-btn,.rg-tickbtn,:disabled,[aria-disabled=true],[aria-selected=true],[aria-pressed=true],[aria-checked=true],[aria-current],.on,.st,.nvg button){background:var(--abtn-bg)!important;color:var(--abtn-fg)!important;border-color:var(--abtn-bd,var(--abtn-bg))!important;box-shadow:none!important;filter:none!important}
-html[data-nvall="1"] :is(button,.btn,.btn.g,.btn.s,.btn.d,.btn.pay,.btn.ibt,.ib,.sp,.chip,.gfp,.gft,.oxb,.vwr,.nvb,#sbtog,main#m .btn,main#m .btn.g,main#m .btn.d,.win .btn,.win .btn.g,.win .btn.d,dialog .btn,dialog .btn.g,dialog .btn.d,main#m .seg button,.win .seg button,.saas-tabs button,.vwm button,.vwc button,.vwf button,#nav.tsb .tsb-item,#nav.tsb .tsb-col-btn,#nav.tsb .tsb-help-btn,#nav.tsb .tsb-help-rail-btn,.tsb-mob-nav .tsb-mob-tab,.tsb-pop .tsb-pop-item,#stwin .st-tabs button):not(.swatch,.sbd,.rdc,.lkc,.me,.gwb,.tsb-grp-btn,.rg-tickbtn,:disabled,[aria-disabled=true],[aria-selected=true],[aria-pressed=true],[aria-checked=true],[aria-current],.on,.st,.nvg button):hover{background:var(--abtn-hv)!important;color:var(--abtn-fg)!important;border-color:var(--abtn-hv)!important;filter:none!important}
+html[data-nvall="1"] :is(button,.btn,.btn.g,.btn.s,.btn.d,.btn.pay,.btn.ibt,.ib,.sp,.chip,.gfp,.gft,.oxb,.vwr,.nvb,#sbtog,main#m .btn,main#m .btn.g,main#m .btn.d,.win .btn,.win .btn.g,.win .btn.d,dialog .btn,dialog .btn.g,dialog .btn.d,main#m .seg button,.win .seg button,.saas-tabs button,.vwm button,.vwc button,.vwf button,#nav.tsb .tsb-item,#nav.tsb .tsb-col-btn,#nav.tsb .tsb-help-btn,#nav.tsb .tsb-help-rail-btn,.tsb-mob-nav .tsb-mob-tab,.tsb-pop .tsb-pop-item,#stwin .st-tabs button):not(.swatch,.sbd,.rdc,.lkc,.me,.gwb,.tsb-grp-btn,.rg-tickbtn,.saas-tre-alert-item,.saas-lot-btn,:disabled,[aria-disabled=true],[aria-selected=true],[aria-pressed=true],[aria-checked=true],[aria-current],.on,.st,.nvg button){background:var(--abtn-bg)!important;color:var(--abtn-fg)!important;border-color:var(--abtn-bd,var(--abtn-bg))!important;box-shadow:none!important;filter:none!important}
+html[data-nvall="1"] :is(button,.btn,.btn.g,.btn.s,.btn.d,.btn.pay,.btn.ibt,.ib,.sp,.chip,.gfp,.gft,.oxb,.vwr,.nvb,#sbtog,main#m .btn,main#m .btn.g,main#m .btn.d,.win .btn,.win .btn.g,.win .btn.d,dialog .btn,dialog .btn.g,dialog .btn.d,main#m .seg button,.win .seg button,.saas-tabs button,.vwm button,.vwc button,.vwf button,#nav.tsb .tsb-item,#nav.tsb .tsb-col-btn,#nav.tsb .tsb-help-btn,#nav.tsb .tsb-help-rail-btn,.tsb-mob-nav .tsb-mob-tab,.tsb-pop .tsb-pop-item,#stwin .st-tabs button):not(.swatch,.sbd,.rdc,.lkc,.me,.gwb,.tsb-grp-btn,.rg-tickbtn,.saas-tre-alert-item,.saas-lot-btn,:disabled,[aria-disabled=true],[aria-selected=true],[aria-pressed=true],[aria-checked=true],[aria-current],.on,.st,.nvg button):hover{background:var(--abtn-hv)!important;color:var(--abtn-fg)!important;border-color:var(--abtn-hv)!important;filter:none!important}
 html[data-nvall="1"] :is(button,.btn,.chip,.gfp,main#m .seg button,.win .seg button,.saas-tabs button,.vwm button,.vwc button,.vwf button,#nav.tsb .tsb-item,.tsb-mob-tab,.tsb-pop .tsb-pop-item,#stwin .st-tabs button):is([aria-selected=true],[aria-pressed=true],[aria-checked=true],[aria-current],.on):not(.swatch,.sbd,.rdc,.lkc,.tsb-grp-btn,.rg-tickbtn,:disabled,[aria-disabled=true],.nvg button){background:var(--abtn-act)!important;color:var(--abtn-act-fg)!important;border-color:var(--abtn-act)!important}
 html[data-nvall="1"][data-nvx="0"] .nvg{--k-bg:color-mix(in srgb,var(--abtn-bg) var(--nvg-bgo-pct,100%),transparent);--k-fg:var(--abtn-fg);--k-bgh:color-mix(in srgb,var(--abtn-hv) calc(min(100%,var(--nvg-bgo,1)*100% + 12%)),transparent);--k-fgh:var(--abtn-fg);--k-bga:color-mix(in srgb,var(--abtn-act) calc(min(100%,var(--nvg-bgo,1)*100% + 20%)),transparent);--k-fga:var(--abtn-act-fg);--k-bd:var(--abtn-bd,var(--abtn-bg))}
 html[data-nvall="1"][data-nvx="0"][data-nvbgo-low="1"] .nvg{--k-fg:var(--ink)}
@@ -7390,10 +7450,43 @@ const K=[["w","Solde fin de période",fin,dv==null?"—":(dv>=0?"▲ ":"▼ ")+p
 const kc=K.map(([ic,l,v,b,bc,go,sv],i)=>`<div class="rdc lkc" style="--i:${i}" role="button" tabindex="0" data-go="${go}"><i class="rdi"><svg viewBox="0 0 24 24">${RI[ic]}</svg></i><div class="rt"><span>${l}</span><b data-cu="${v}">${f(v)}</b></div><div class="rs">${sp(sv,"var(--p)")}<em class="rdb ${bc}">${b}</em></div></div>`).join("");
 const ch=(t,k,fn,col)=>`<section class="rdp"><h4>${t}</h4>${gwBars(M.map((x,i)=>({l:ml(x),v:fn(x),t:mlab(x)+"\n"+k+" "+f(fn(x)),a:`data-ti="${i}"`})),col,cmp,t)}</section>`;
 const mxi=Math.max(1,...M.map(x=>x.i)),mxo=Math.max(1,...M.map(x=>x.o));
-const rows=M.map((x,i)=>{const cv=x.o?x.i/x.o:0;return`<tr data-ti="${i}"><td>${mlab(x)}${x.s?' <em class="bd w">Soudure</em>':""}</td><td><i style="width:${x.i/mxi*100}%"></i><span>${f(x.i)}</span></td><td><i class="o" style="width:${x.o/mxo*100}%"></i><span>${f(x.o)}</span></td><td class="${x.b<0?"neg":""}"><span>${f(x.b)}</span></td><td style="background:color-mix(in srgb,var(--p) ${Math.min(60,cv*40).toFixed(0)}%,transparent)"><span>${pc(cv)}</span></td></tr>`}).join("");
+const critCount=T.crit.length,soudCrit=T.crit.filter(x=>x.s).length,minM=T.M.find(x=>x.k==T.mk)||cr;
+const alertSec=critCount
+  ? `<section class="saas-tre-alert is-crit" aria-label="Alerte mois à solde cumulé négatif">
+      <div class="saas-tre-alert-hd">
+        <div class="saas-tre-alert-title">
+          <span class="saas-tre-alert-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3L2 20h20L12 3z"/><path d="M12 9v5"/><circle cx="12" cy="17.5" r=".7" fill="currentColor" stroke="none"/></svg></span>
+          <div>
+            <strong>Alerte trésorerie : ${critCount} mois ${critCount>1?"deviennent":"devient"} négatif${critCount>1?"s":""} sur 12</strong>
+            <p>Premier déficit prévu en <b>${mlab(cr)}</b> (${f(cr.b)})${minM?` · point le plus bas en <b>${mlab(minM)}</b> (${f(minM.b)})`:""}${soudCrit?` · dont ${soudCrit} en période de soudure`:""}. Cliquez sur un mois pour ouvrir son détail.</p>
+          </div>
+        </div>
+        <button type="button" class="btn g s" data-tf="${s.fl=="crit"?"all":"crit"}">${s.fl=="crit"?"Afficher tous les mois":"Isoler les mois négatifs ("+critCount+")"}</button>
+      </div>
+      <div class="saas-tre-alert-grid">${T.crit.map(x=>{const idx=M.indexOf(x),isMin=minM&&x.k===minM.k,netM=x.i-x.o;return`<button type="button" class="saas-tre-alert-item" data-ti="${idx}" title="Ouvrir le détail de ${mlab(x)}">
+        <div class="saas-tre-alert-top">
+          <span class="saas-tre-alert-m">${mlab(x)}</span>
+          <span class="saas-tre-alert-tags">${isMin?'<em class="bd n">Point bas</em>':'<em class="bd n">Solde négatif</em>'}${x.s?'<em class="bd w">Soudure</em>':""}</span>
+        </div>
+        <div class="saas-tre-alert-val">${f(x.b)}</div>
+        <div class="saas-tre-alert-meta"><span>Entrées ${f(x.i)}</span><span>·</span><span>Sorties ${f(x.o)}</span><span>·</span><span class="${netM<0?"neg":"pos"}">${netM>=0?"+":""}${f(netM)}/mois</span></div>
+      </button>`}).join("")}</div>
+    </section>`
+  : `<section class="saas-tre-alert is-ok" aria-label="Suivi des soldes cumulés">
+      <div class="saas-tre-alert-hd">
+        <div class="saas-tre-alert-title">
+          <span class="saas-tre-alert-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></span>
+          <div>
+            <strong>Trésorerie saine : aucun mois à solde cumulé négatif</strong>
+            <p>Le solde cumulé projeté reste positif sur les 12 prochains mois dans ce scénario (minimum : <b>${f(Math.min(...M.map(x=>x.b)))}</b>).</p>
+          </div>
+        </div>
+      </div>
+    </section>`;
+const rows=M.map((x,i)=>{const cv=x.o?x.i/x.o:0,neg=x.b<0;return`<tr data-ti="${i}" class="${neg?"tre-neg":""}"><td>${mlab(x)}${neg?' <em class="bd n">Solde négatif</em>':""}${x.s?' <em class="bd w">Soudure</em>':""}</td><td><i style="width:${x.i/mxi*100}%"></i><span>${f(x.i)}</span></td><td><i class="o" style="width:${x.o/mxo*100}%"></i><span>${f(x.o)}</span></td><td class="${neg?"neg":""}"><span>${f(x.b)}</span></td><td style="background:color-mix(in srgb,var(--p) ${Math.min(60,cv*40).toFixed(0)}%,transparent)"><span>${pc(cv)}</span></td></tr>`}).join("");
 const ag=k=>{const m={};M.forEach(x=>x[k].forEach(z=>{const r=m[z.c]||(m[z.c]={c:z.c,v:0,g:z.g});r.v+=z.v}));return Object.values(m).sort((a,b)=>b.v-a.v).slice(0,6)};
 const adv=(old.match(/<p class="tva">[\s\S]*?<\/p>/)||[""])[0],tail=old.slice(old.indexOf('<div class="tvf"'));
-return`<div class="rdk">${kc}</div>${adv}<div class="rdg">${ch("Entrées mensuelles","Entrées",x=>x.i,"var(--p)")}${ch("Sorties mensuelles","Sorties",x=>x.o,"var(--ac)")}${ch("Solde cumulé","Solde",x=>x.b,"var(--p)")}</div>
+return`<div class="rdk">${kc}</div>${alertSec}${adv}<div class="rdg">${ch("Entrées mensuelles","Entrées",x=>x.i,"var(--p)")}${ch("Sorties mensuelles","Sorties",x=>x.o,"var(--ac)")}${ch("Solde cumulé","Solde",x=>x.b,"var(--p)")}</div>
 <section class="rdp"><h4>Détail mensuel · cliquez une ligne ou une barre pour ouvrir le mois</h4><div class="tw2"><table class="rdt"><thead><tr><th>Mois</th><th>Entrées</th><th>Sorties</th><th>Solde cumulé</th><th>Couverture</th></tr></thead><tbody>${rows}<tr class="tot"><td>Total</td><td><span>${f(T.ti)}</span></td><td><span>${f(T.to)}</span></td><td class="${fin<0?"neg":""}"><span>${f(fin)}</span></td><td><span>${pc(cov)}</span></td></tr></tbody></table></div></section>
 <div class="rdg"><section class="rdp"><h4>Entrées par client</h4>${hb(ag("ins"),"var(--p)")}</section><section class="rdp"><h4>Sorties par poste</h4>${hb(ag("outs"),"var(--ac)")}</section></div>${tail}`};
 
@@ -8255,6 +8348,17 @@ main#m .card.tw tr:last-child td {
 main#m .card.tw tr:hover td {
   background: var(--saas-sf-sub);
 }
+.saas-tw table.lv td .cb {
+  display: inline-block;
+  position: static;
+  margin: 0 0 2px;
+  padding: 2px 9px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--p) 14%, transparent);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.35;
+}
 
 /* ---------- Cartes de commande scannables (.saas-ord) ---------- */
 .saas-ord {
@@ -8552,21 +8656,68 @@ main#m .card.tw tr:hover td {
 .saas-ord-title {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 6px 7px;
   flex-wrap: wrap;
-  font-size: calc(15.5px * var(--font-scale, 1));
+  font-size: calc(15px * var(--font-scale, 1));
   font-weight: 700;
   color: var(--ink);
-  line-height: 1.35;
+  line-height: 1.4;
   cursor: pointer;
 }
+.saas-ord-title .saas-ord-prod {
+  display: inline-block;
+  width: auto;
+  height: auto;
+  max-height: none;
+  padding: 2px 9px;
+  border-radius: 7px;
+  font-size: calc(14px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--pcl, var(--p)) 60%, var(--ink));
+  background: color-mix(in srgb, var(--pcl, var(--p)) 20%, transparent);
+  transition: box-shadow .15s ease;
+}
 .saas-ord-title:hover .saas-ord-prod {
-  color: var(--p);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pcl, var(--p)) 40%, transparent);
+}
+.saas-lot-pair {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+}
+.saas-ord-title .saas-lot-lbl {
+  display: inline-block;
+  padding: 2px 6px 2px 9px;
+  border-radius: 7px 0 0 7px;
+  background: color-mix(in srgb, var(--p) 8%, transparent);
+  color: var(--mut);
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.35;
+}
+.saas-ord-title .saas-lot {
+  display: inline-block;
+  padding: 2px 9px 2px 6px;
+  border-radius: 0 7px 7px 0;
+  background: color-mix(in srgb, var(--p) 14%, transparent);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
 }
 .saas-ord-sup {
-  font-weight: 500;
+  padding: 0;
+  background: none;
+  font-weight: 600;
   color: var(--mut);
-  font-size: calc(13.5px * var(--font-scale, 1));
+  font-size: calc(14px * var(--font-scale, 1));
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.saas-ord-title .saas-ord-sup::before {
+  content: "· ";
 }
 .saas-meta {
   display: flex;
@@ -8770,6 +8921,13 @@ main#m .card.tw tr:hover td {
   .saas-ord-id {
     min-width: 0;
     flex: none;
+  }
+  .saas-ord-title .saas-ord-sup {
+    display: block;
+    flex-basis: 100%;
+  }
+  .saas-ord-title .saas-ord-sup::before {
+    content: none;
   }
   .saas-ord-acts {
     justify-content: flex-start;
@@ -10081,14 +10239,151 @@ dialog .card {
 .saas-lh-delta.out { color: var(--wa); }
 .saas-lh-delta.loss { color: var(--no); }
 
-/* ---------- Mise en page d’impression dédiée (Rapport mensuel) ---------- */
+/* ---------- Mise en page d’impression dédiée (Rapport mensuel & Aperçu A4) ---------- */
 .saas-rp-print {
   display: none;
+}
+.saas-rp-print.is-preview {
+  display: block;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 28px 30px;
+  margin: 18px auto 6px;
+  max-width: 920px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .08);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rp-pr-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  border-bottom: 2.5px solid #1e3a5f;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.rp-pr-hd img { max-height: 52px; margin-bottom: 4px; }
+.rp-pr-hd h1 {
+  margin: 0 0 3px;
+  font-size: 17pt;
+  font-weight: 800;
+  text-transform: capitalize;
+  color: #0f172a;
+}
+.rp-pr-ref {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+.rp-pr-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+  margin-bottom: 15px;
+}
+@media (max-width: 720px) {
+  .saas-rp-print.is-preview { padding: 18px 16px; }
+  .saas-rp-print.is-preview .rp-pr-kpis { grid-template-columns: repeat(2, 1fr); }
+}
+.rp-pr-kpi {
+  border: 1px solid #d1d5db;
+  border-top: 3px solid #1e3a5f;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #f8fafc;
+}
+.rp-pr-kpi small { display: block; color: #475569; font-size: 8pt; font-weight: 600; }
+.rp-pr-kpi b { display: block; font-size: 11.5pt; margin: 2px 0; font-variant-numeric: tabular-nums; color: #0f172a; }
+.rp-pr-kpi span { font-size: 8.5pt; color: #334155; font-variant-numeric: tabular-nums; }
+.rp-pr-sec { break-inside: avoid; margin-bottom: 14px; }
+.rp-pr-sec h3 {
+  margin: 0 0 6px;
+  font-size: 10.8pt;
+  font-weight: 700;
+  color: #0f172a;
+  border-bottom: 1.5px solid #cbd5e1;
+  padding-bottom: 4px;
+}
+.rp-pr-subnote {
+  margin: 0 0 6px;
+  font-size: 8.5pt;
+  color: #475569;
+}
+.rp-pr-tb {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.8pt;
+}
+.rp-pr-tb th {
+  text-align: left;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-weight: 700;
+  padding: 5.5px 7px;
+  border-bottom: 1.5px solid #94a3b8;
+}
+.rp-pr-tb td {
+  padding: 4.5px 7px;
+  border-bottom: 1px solid #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  color: #1e293b;
+}
+.rp-pr-tb tbody tr:nth-child(even):not(.rp-pr-tr-tot) td {
+  background: #f8fafc;
+}
+.rp-pr-tb tr.rp-pr-tr-tot td {
+  font-weight: 700;
+  background: #eff6ff;
+  border-top: 1.5px solid #94a3b8;
+  border-bottom: 1.5px solid #94a3b8;
+}
+.rp-pr-tb th.n, .rp-pr-tb td.n { text-align: right; }
+.rp-pr-neg { color: #b91c1c !important; font-weight: 700; }
+.rp-pr-pos { color: #15803d !important; font-weight: 700; }
+.rp-pr-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 7.5pt;
+  font-weight: 700;
+  border: 1px solid #d1d5db;
+  background: #f3f4f6;
+  color: #374151;
+}
+.rp-pr-badge.wa { border-color: #d97706; color: #92400e; background: #fef3c7; }
+.rp-pr-badge.no { border-color: #b91c1c; color: #991b1b; background: #fee2e2; }
+.rp-pr-badge.ok { border-color: #15803d; color: #166534; background: #dcfce7; }
+.rp-pr-al { margin: 4px 0 0; padding-left: 18px; color: #334155; font-size: 8.8pt; }
+.rp-pr-al li { margin: 2px 0; }
+.rp-pr-ft {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid #cbd5e1;
+  font-size: 8.5pt;
+  color: #475569;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 @media print {
   @page {
     size: A4;
     margin: 12mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .saas-acts, .saas-toolbar, .gfb, #saas-toasts, .vwbar, .dynbar,
   #nav.tsb, #tsb-mob-nav, #tsb-pop, #tsb-mob-btn, #app-top.site-header-shell, #stbar, .nvg, #hs-f, #hs-cp, #gw-tip {
@@ -10110,105 +10405,27 @@ dialog .card {
   main#m:has(.saas-rp-print) .saas-fin-screen {
     display: none !important;
   }
-  main#m:has(.saas-rp-print) .saas-rp-print {
+  main#m:has(.saas-rp-print) .saas-rp-print,
+  main#m:has(.saas-rp-print) .saas-rp-print.is-preview {
     display: block !important;
-    color: #111827;
-    font-size: 10.5pt;
+    color: #111827 !important;
+    background: #fff !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    font-size: 10pt;
     line-height: 1.4;
   }
-  .rp-pr-hd {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
-    border-bottom: 2px solid #1f2937;
-    padding-bottom: 10px;
-    margin-bottom: 14px;
-  }
-  .rp-pr-hd img { max-height: 52px; margin-bottom: 4px; }
-  .rp-pr-hd h1 {
-    margin: 0 0 2px;
-    font-size: 17pt;
-    font-weight: 800;
-    text-transform: capitalize;
-    color: #111827;
-  }
   .rp-pr-kpis {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, 1fr) !important;
     gap: 8px;
-    margin-bottom: 14px;
   }
-  .rp-pr-kpi {
-    border: 1px solid #d1d5db;
-    border-radius: 6px;
-    padding: 7px 9px;
-    background: #f9fafb !important;
-  }
-  .rp-pr-kpi small { display: block; color: #4b5563; font-size: 8pt; }
-  .rp-pr-kpi b { display: block; font-size: 11pt; margin: 2px 0; font-variant-numeric: tabular-nums; }
-  .rp-pr-kpi span { font-size: 8.5pt; color: #374151; font-variant-numeric: tabular-nums; }
-  .rp-pr-sec { break-inside: avoid; margin-bottom: 13px; }
-  .rp-pr-sec h3 {
-    margin: 0 0 6px;
-    font-size: 11pt;
-    font-weight: 700;
-    color: #111827;
-    border-bottom: 1px solid #e5e7eb;
-    padding-bottom: 3px;
-  }
-  .rp-pr-subnote {
-    margin: 0 0 6px;
-    font-size: 8.5pt;
-    color: #4b5563;
-  }
-  .rp-pr-tb {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 8.8pt;
-  }
-  .rp-pr-tb th {
-    text-align: left;
-    background: #f3f4f6 !important;
-    color: #111827 !important;
-    font-weight: 700;
-    padding: 5px 7px;
-    border-bottom: 1.5px solid #9ca3af;
-  }
-  .rp-pr-tb td {
-    padding: 4.5px 7px;
-    border-bottom: 1px solid #e5e7eb;
-    font-variant-numeric: tabular-nums;
-  }
-  .rp-pr-tb tr.rp-pr-tr-tot td {
-    font-weight: 700;
-    background: #f9fafb !important;
-    border-top: 1.5px solid #9ca3af;
-    border-bottom: 1.5px solid #9ca3af;
-  }
-  .rp-pr-tb th.n, .rp-pr-tb td.n { text-align: right; }
-  .rp-pr-neg { color: #b91c1c; font-weight: 700; }
-  .rp-pr-pos { color: #15803d; font-weight: 700; }
-  .rp-pr-badge {
-    display: inline-block;
-    padding: 1px 5px;
-    border-radius: 4px;
-    font-size: 7.5pt;
-    font-weight: 700;
-    border: 1px solid #d1d5db;
-    background: #f3f4f6;
-    color: #374151;
-  }
-  .rp-pr-badge.wa { border-color: #d97706; color: #92400e; background: #fef3c7; }
-  .rp-pr-badge.no { border-color: #b91c1c; color: #991b1b; background: #fee2e2; }
-  .rp-pr-badge.ok { border-color: #15803d; color: #166534; background: #dcfce7; }
-  .rp-pr-ft {
-    margin-top: 14px;
-    padding-top: 8px;
-    border-top: 1px solid #d1d5db;
-    font-size: 8.5pt;
-    color: #4b5563;
-  }
+  .rp-pr-kpi { background: #f8fafc !important; }
+  .rp-pr-tb th { background: #f1f5f9 !important; color: #0f172a !important; }
+  .rp-pr-tb tr.rp-pr-tr-tot td { background: #eff6ff !important; }
 }
 /* ===== Redesign bouton Recherche (#bs) + barre blanche extensible + dropdown ===== */
 html body #app-hd #bs.sp{
@@ -10788,6 +11005,632 @@ html body #app-hd #bs.sp:focus-visible{
 .saas-bud-pp-card {
   margin-top: 14px;
 }
+
+/* ---------- Trésorerie : alerte mois négatifs & surbrillance ---------- */
+.saas-tre-alert {
+  border: 1px solid var(--saas-bd);
+  border-radius: var(--saas-r-lg);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  background: var(--sf);
+}
+.saas-tre-alert.is-crit {
+  border-color: color-mix(in srgb, var(--no) 42%, var(--saas-bd));
+  background: color-mix(in srgb, var(--no) 5.5%, var(--sf));
+}
+.saas-tre-alert.is-ok {
+  border-color: color-mix(in srgb, var(--ok) 38%, var(--saas-bd));
+  background: color-mix(in srgb, var(--ok) 5%, var(--sf));
+}
+.saas-tre-alert-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.saas-tre-alert-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.saas-tre-alert-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: color-mix(in srgb, var(--no) 14%, transparent);
+  color: var(--no);
+}
+.saas-tre-alert.is-ok .saas-tre-alert-ic {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+}
+.saas-tre-alert-ic svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.saas-tre-alert-title strong {
+  display: block;
+  font-size: calc(14.5px * var(--font-scale, 1));
+  color: var(--ink);
+  line-height: 1.3;
+}
+.saas-tre-alert-title p {
+  margin: 3px 0 0;
+  font-size: calc(12.5px * var(--font-scale, 1));
+  color: var(--mut);
+  line-height: 1.45;
+}
+.saas-tre-alert-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.saas-tre-alert-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: var(--saas-r-md);
+  background: var(--sf);
+  border: 1px solid color-mix(in srgb, var(--no) 32%, var(--saas-bd));
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.saas-tre-alert-item:hover {
+  border-color: var(--no);
+  background: color-mix(in srgb, var(--no) 6%, var(--sf));
+  transform: translateY(-1px);
+}
+.saas-tre-alert-item:focus-visible {
+  outline: 2px solid var(--no);
+  outline-offset: 2px;
+}
+.saas-tre-alert-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.saas-tre-alert-m {
+  font-weight: 700;
+  font-size: calc(13.5px * var(--font-scale, 1));
+  color: var(--ink);
+  text-transform: capitalize;
+}
+.saas-tre-alert-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.saas-tre-alert-val {
+  font-family: var(--saas-mono);
+  font-size: calc(16px * var(--font-scale, 1));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--no);
+  line-height: 1.2;
+}
+.saas-tre-alert-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+}
+.saas-tre-alert-meta .neg { color: var(--no); font-weight: 700; }
+.saas-tre-alert-meta .pos { color: var(--ok); font-weight: 700; }
+.rdt tr.tre-neg td {
+  background: color-mix(in srgb, var(--no) 6.5%, transparent);
+}
+.rdt tr.tre-neg:hover td {
+  background: color-mix(in srgb, var(--no) 11%, transparent);
+}
+.tvm.cr {
+  border-color: color-mix(in srgb, var(--no) 45%, var(--ln));
+  background: color-mix(in srgb, var(--no) 4%, var(--sf));
+}
+
+/* ---------- Livraisons et paiements : filtres rapides au-dessus du tableau ---------- */
+.saas-liv-qbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.saas-liv-qfilters {
+  margin-bottom: 0;
+}
+.saas-liv-qfilters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.saas-qf-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: var(--saas-mono);
+  font-size: calc(11px * var(--font-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--mut);
+}
+.saas-liv-qfilters button[aria-pressed="true"] .saas-qf-cnt {
+  background: color-mix(in srgb, var(--p) 15%, transparent);
+  color: var(--ink);
+}
+.saas-liv-qfilters button[data-lf="late"][aria-pressed="true"],
+:root[data-t=d] .saas-tabs.saas-liv-qfilters button[data-lf="late"][aria-pressed="true"] {
+  color: var(--no);
+  border-color: color-mix(in srgb, var(--no) 45%, var(--saas-bd));
+  background: color-mix(in srgb, var(--no) 14%, var(--sf));
+}
+.saas-liv-qfilters button[data-lf="late"][aria-pressed="true"] .saas-qf-cnt,
+:root[data-t=d] .saas-tabs.saas-liv-qfilters button[data-lf="late"][aria-pressed="true"] .saas-qf-cnt {
+  background: color-mix(in srgb, var(--no) 20%, transparent);
+  color: var(--no);
+}
+.saas-liv-qfilters button[data-lf="paid"][aria-pressed="true"],
+:root[data-t=d] .saas-tabs.saas-liv-qfilters button[data-lf="paid"][aria-pressed="true"] {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--saas-bd));
+  background: color-mix(in srgb, var(--ok) 14%, var(--sf));
+}
+.saas-liv-qfilters button[data-lf="paid"][aria-pressed="true"] .saas-qf-cnt,
+:root[data-t=d] .saas-tabs.saas-liv-qfilters button[data-lf="paid"][aria-pressed="true"] .saas-qf-cnt {
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+  color: var(--ok);
+}
+.saas-liv-qfilters button[data-lf="ongoing"][aria-pressed="true"],
+:root[data-t=d] .saas-tabs.saas-liv-qfilters button[data-lf="ongoing"][aria-pressed="true"] {
+  color: var(--wa);
+  border-color: color-mix(in srgb, var(--wa) 45%, var(--saas-bd));
+  background: color-mix(in srgb, var(--wa) 14%, var(--sf));
+}
+.saas-liv-qfilters button[data-lf="ongoing"][aria-pressed="true"] .saas-qf-cnt,
+:root[data-t=d] .saas-tabs.saas-liv-qfilters button[data-lf="ongoing"][aria-pressed="true"] .saas-qf-cnt {
+  background: color-mix(in srgb, var(--wa) 20%, transparent);
+  color: var(--wa);
+}
+:root[data-t=d] .saas-liv-qfilters button[data-lf="all"][aria-pressed="true"] .saas-qf-cnt {
+  color: #fff;
+  background: rgba(255, 255, 255, .16);
+}
+.saas-liv-qnote {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: calc(12px * var(--font-scale, 1));
+  color: var(--mut);
+}
+
+/* ---------- Numéros de lot cliquables & fenêtre flottante fiche lot ---------- */
+.saas-lot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--p) 22%, var(--saas-bd));
+  background: color-mix(in srgb, var(--p) 8%, var(--sf));
+  color: var(--ink);
+  font-family: var(--saas-mono);
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.saas-lot-btn svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .65;
+  flex: none;
+}
+.saas-lot-btn:hover {
+  border-color: var(--p);
+  background: color-mix(in srgb, var(--p) 15%, var(--sf));
+  color: var(--p);
+}
+.saas-lot-btn:hover svg {
+  opacity: 1;
+}
+.saas-lot-btn:focus-visible {
+  outline: 2px solid var(--p);
+  outline-offset: 2px;
+}
+
+#lot-float-win.win {
+  z-index: 120;
+}
+#lot-float-win .pt {
+  gap: 10px;
+}
+#lot-float-win .pt b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lot-float-win .pb {
+  padding: 16px 18px 20px;
+}
+.lotf-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lotf-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border: 1px solid var(--saas-bd);
+  border-radius: var(--saas-r-md);
+  background: var(--saas-sf-sub);
+}
+.lotf-hero-id {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.lotf-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.lotf-prod {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 7px;
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 700;
+  color: color-mix(in srgb, var(--pcl, var(--p)) 60%, var(--ink));
+  background: color-mix(in srgb, var(--pcl, var(--p)) 20%, transparent);
+}
+.lotf-code {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 7px;
+  font-family: var(--saas-mono);
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 700;
+  background: color-mix(in srgb, var(--p) 14%, transparent);
+  color: var(--ink);
+}
+.lotf-sup {
+  font-weight: 600;
+  font-size: calc(13.5px * var(--font-scale, 1));
+  color: var(--mut);
+}
+.lotf-hero-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.lotf-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 680px) {
+  .lotf-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.lotf-kpi {
+  padding: 11px 12px;
+  border: 1px solid var(--saas-bd);
+  border-radius: var(--saas-r-md);
+  background: var(--sf);
+}
+.lotf-kpi span {
+  display: block;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  color: var(--mut);
+  margin-bottom: 3px;
+}
+.lotf-kpi b {
+  display: block;
+  font-size: calc(15px * var(--font-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.lotf-kpi small {
+  display: block;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  color: var(--mut);
+  margin-top: 2px;
+}
+.lotf-kpi.ok b { color: var(--ok); }
+.lotf-kpi.wa b { color: var(--wa); }
+.lotf-kpi.no b { color: var(--no); }
+.lotf-sec {
+  border: 1px solid var(--saas-bd);
+  border-radius: var(--saas-r-md);
+  background: var(--sf);
+  overflow: hidden;
+}
+.lotf-sec-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--saas-sf-sub);
+  border-bottom: 1px solid var(--saas-bd);
+}
+.lotf-sec-hd h4 {
+  margin: 0;
+  font-size: calc(13.5px * var(--font-scale, 1));
+  font-weight: 700;
+}
+.lotf-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr));
+  gap: 10px 14px;
+  padding: 12px 14px;
+}
+.lotf-spec span {
+  display: block;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  color: var(--mut);
+}
+.lotf-spec b {
+  display: block;
+  font-size: calc(13px * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  margin-top: 1px;
+}
+.lotf-spec b.saas-exp-dt-wrap {
+  display: inline-flex;
+}
+.lotf-sec .tw {
+  overflow-x: auto;
+}
+.lotf-sec table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: calc(12.5px * var(--font-scale, 1));
+}
+.lotf-sec th {
+  padding: 8px 12px;
+  text-align: left;
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 700;
+  color: var(--mut);
+  background: var(--saas-sf-sub);
+  border-bottom: 1px solid var(--saas-bd);
+  white-space: nowrap;
+}
+.lotf-sec td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--saas-bd);
+  vertical-align: middle;
+}
+.lotf-sec tr:last-child td {
+  border-bottom: 0;
+}
+.lotf-sec th.n,
+.lotf-sec td.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Jauge dynamique de taux de perte réel (fiche lot) ---------- */
+.saas-loss-gauge {
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--saas-sf-sub) 85%, var(--sf));
+  border-bottom: 1px solid var(--saas-bd);
+}
+.saas-loss-gauge.is-standalone {
+  border: 1px solid var(--saas-bd);
+  border-radius: var(--saas-r-md);
+}
+.saas-lg-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.saas-lg-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.saas-lg-title strong {
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 700;
+  color: var(--ink);
+}
+.saas-lg-scope {
+  font-size: calc(11.5px * var(--font-scale, 1));
+  color: var(--mut);
+}
+.saas-lg-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.saas-lg-val b {
+  font-family: var(--saas-mono);
+  font-size: calc(15px * var(--font-scale, 1));
+  font-weight: 700;
+}
+.saas-lg-val span {
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 600;
+}
+.saas-lg-val.ok b,
+.saas-lg-val.ok span { color: var(--ok); }
+.saas-lg-val.wa b,
+.saas-lg-val.wa span { color: var(--wa); }
+.saas-lg-val.no b,
+.saas-lg-val.no span { color: var(--no); }
+.saas-lg-bar {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 10px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 8%, var(--sf));
+  border: 1px solid var(--saas-bd);
+}
+.saas-lg-net {
+  height: 100%;
+  background: color-mix(in srgb, var(--ok) 72%, var(--p));
+  transition: width .2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.saas-lg-loss {
+  height: 100%;
+  min-width: 0;
+  transition: width .2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.saas-lg-loss.has-loss {
+  min-width: 5px;
+}
+.saas-lg-loss.ok { background: var(--ok); }
+.saas-lg-loss.wa { background: var(--wa); }
+.saas-lg-loss.no { background: var(--no); }
+.saas-lg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: calc(12px * var(--font-scale, 1));
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+}
+.saas-lg-nums {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.saas-lg-nums b {
+  color: var(--ink);
+}
+.saas-lg-nums b.no { color: var(--no); }
+.saas-lg-nums b.wa { color: var(--wa); }
+.saas-lg-nums b.ok { color: var(--ok); }
+.saas-lg-leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: calc(11.5px * var(--font-scale, 1));
+}
+.saas-lg-leg i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+/* ---------- Stock FIFO : icônes d'alerte péremption jaune (<=15j) & rouge (<7j) ---------- */
+.saas-exp-dt-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.saas-exp-dt-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.saas-exp-dt-ic svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+.saas-exp-dt-ic.is-yellow svg .tri {
+  fill: #facc15;
+  stroke: #a16207;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.saas-exp-dt-ic.is-yellow svg .bang {
+  fill: none;
+  stroke: #1c1917;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.saas-exp-dt-ic.is-red svg .tri {
+  fill: #dc2626;
+  stroke: #991b1b;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.saas-exp-dt-ic.is-red svg .bang {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+:root[data-t=d] .saas-exp-dt-ic.is-yellow svg .tri {
+  fill: #facc15;
+  stroke: #fde047;
+}
+:root[data-t=d] .saas-exp-dt-ic.is-red svg .tri {
+  fill: #ef4444;
+  stroke: #f87171;
+}
 </style>
 
 <script id="saas-ui-js">
@@ -10902,6 +11745,76 @@ html body #app-hd #bs.sp:focus-visible{
     return '<span class="saas-st ' + tone + '">' + esc(text) + '</span>';
   }
 
+  function lotBtn(o) {
+    if (!o) return "—";
+    const code = lotN(o);
+    return (
+      '<button type="button" class="saas-lot-btn" data-lot-pop="' + o.id + '" title="Ouvrir la fiche détaillée du lot ' + esc(code) + '" aria-label="Ouvrir la fiche du lot ' + esc(code) + '">' +
+        '<span>' + esc(code) + '</span>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>' +
+      '</button>'
+    );
+  }
+  window.saasLotBtn = lotBtn;
+
+  function lotLossMetrics(o) {
+    const wc = wChain(o);
+    const expectedKg = wc.decGross > 0 ? wc.decGross : Math.max(0, +o.kg || 0);
+    const storedNetKg = Math.max(0, net(o));
+    const declaredLossKg = Math.max(0, qdLoss(o));
+    const netAvailKg = Math.max(0, wRound(storedNetKg - declaredLossKg));
+    const lossKg = Math.max(0, wRound(expectedKg - netAvailKg));
+    const lossPctVal = expectedKg > 0 ? Math.min(100, (lossKg / expectedKg) * 100) : 0;
+    const retainedPct = Math.max(0, 100 - lossPctVal);
+    const measured = o.rec > 0 || wc.list.some(r => r.done || r.saved) || declaredLossKg > 0;
+    const tone = lossPctVal > 5 ? "no" : lossPctVal > 2 ? "wa" : "ok";
+    const statusLbl = lossPctVal > 5 ? "Critique (> 5 %)" : lossPctVal > 2 ? "Vigilance (2–5 %)" : "Maîtrisé (≤ 2 %)";
+    return { expectedKg, storedNetKg, declaredLossKg, netAvailKg, lossKg, lossPctVal, retainedPct, measured, tone, statusLbl };
+  }
+
+  function lotLossGaugeHtml(o, standalone = false) {
+    const m = lotLossMetrics(o);
+    const pctTxt = m.lossPctVal.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " %";
+    const retTxt = m.retainedPct.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " %";
+    const netW = m.lossKg > 0 && m.lossPctVal < 2 ? 98 : m.retainedPct;
+    const lossW = m.lossKg > 0 ? Math.max(2, m.lossPctVal) : 0;
+    return (
+      '<div class="saas-loss-gauge' + (standalone ? ' is-standalone' : '') + '">' +
+        '<div class="saas-lg-hd">' +
+          '<div class="saas-lg-title">' +
+            '<strong>Taux de perte réel</strong>' +
+            '<span class="saas-lg-scope">' + (m.measured ? 'Mesuré' : 'Estimé') + ' · Poids attendu vs net disponible</span>' +
+          '</div>' +
+          '<div class="saas-lg-val ' + m.tone + '">' +
+            '<b>' + pctTxt + '</b>' +
+            '<span>' + m.statusLbl + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="saas-lg-bar" role="progressbar" aria-label="Taux de perte réel du lot : ' + pctTxt + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + m.lossPctVal.toFixed(1) + '">' +
+          '<div class="saas-lg-net" style="width:' + netW.toFixed(2) + '%" title="Poids net disponible : ' + n(m.netAvailKg) + ' kg (' + retTxt + ')"></div>' +
+          (m.lossKg > 0
+            ? '<div class="saas-lg-loss has-loss ' + m.tone + '" style="width:' + lossW.toFixed(2) + '%" title="Perte réelle : −' + n(m.lossKg) + ' kg (' + pctTxt + ')"></div>'
+            : '') +
+        '</div>' +
+        '<div class="saas-lg-meta">' +
+          '<div class="saas-lg-nums">' +
+            '<span>Attendu : <b>' + n(m.expectedKg) + ' kg</b></span>' +
+            '<span aria-hidden="true">·</span>' +
+            '<span>Net disponible : <b>' + n(m.netAvailKg) + ' kg</b></span>' +
+            '<span aria-hidden="true">·</span>' +
+            '<span>Écart : <b class="' + (m.lossKg > 0 ? m.tone : 'ok') + '">' + (m.lossKg > 0 ? '−' + n(m.lossKg) + ' kg' : '0 kg') + '</b></span>' +
+            (m.declaredLossKg > 0 ? '<span aria-hidden="true">·</span><span>dont ' + n(m.declaredLossKg) + ' kg perte(s) stock</span>' : '') +
+          '</div>' +
+          '<div class="saas-lg-leg">' +
+            '<span><i style="background:color-mix(in srgb, var(--ok) 72%, var(--p))"></i>Net ' + retTxt + '</span>' +
+            '<span><i style="background:var(--' + m.tone + ')"></i>Pertes ' + pctTxt + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+  window.saasLotBtn = lotBtn;
+
   /* ==========================================================================
      3. BARRE DE FILTRE GLOBALE (GFBAR) HARMONISÉE
      ========================================================================== */
@@ -10952,8 +11865,18 @@ html body #app-hd #bs.sp:focus-visible{
           '<button type="button" class="gfb-stk-btn" data-gf-per="year" aria-pressed="' + (pk == 'year') + '">Année</button>' +
         '</div>' +
         '<div class="gfb-per-dates">' +
-          '<label><span>Du</span><input type="date" id="gf-from" data-gf-date="from" value="' + esc(r[0]) + '"' + (r[1] ? ' max="' + esc(r[1]) + '"' : '') + ' aria-label="Date de début de période"></label>' +
-          '<label><span>Au</span><input type="date" id="gf-to" data-gf-date="to" value="' + esc(r[1]) + '"' + (r[0] ? ' min="' + esc(r[0]) + '"' : '') + ' aria-label="Date de fin de période"></label>' +
+          '<label class="gfb-date-lbl"><span>Du</span><span class="gfb-date-box">' +
+            '<input type="text" id="gf-from" class="gfb-date-txt" data-gf-date-txt="from" inputmode="numeric" maxlength="10" placeholder="jj/mm/aaaa" value="' + esc(gfIsoToFr(r[0])) + '" aria-label="Date de début de période (jj/mm/aaaa)">' +
+            '<span class="gfb-date-cal" data-gf-cal title="Choisir dans le calendrier"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>' +
+              '<input type="date" class="gfb-date-native" tabindex="-1" data-gf-date="from" value="' + esc(r[0]) + '"' + (r[1] ? ' max="' + esc(r[1]) + '"' : '') + ' aria-label="Sélecteur calendrier date de début">' +
+            '</span>' +
+          '</span></label>' +
+          '<label class="gfb-date-lbl"><span>Au</span><span class="gfb-date-box">' +
+            '<input type="text" id="gf-to" class="gfb-date-txt" data-gf-date-txt="to" inputmode="numeric" maxlength="10" placeholder="jj/mm/aaaa" value="' + esc(gfIsoToFr(r[1])) + '" aria-label="Date de fin de période (jj/mm/aaaa)">' +
+            '<span class="gfb-date-cal" data-gf-cal title="Choisir dans le calendrier"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>' +
+              '<input type="date" class="gfb-date-native" tabindex="-1" data-gf-date="to" value="' + esc(r[1]) + '"' + (r[0] ? ' min="' + esc(r[0]) + '"' : '') + ' aria-label="Sélecteur calendrier date de fin">' +
+            '</span>' +
+          '</span></label>' +
           (gfDateOn() ? '<button type="button" class="gfb-per-clr" data-gf-per="all" title="Effacer la période" aria-label="Effacer la période">✕</button>' : '') +
         '</div>' +
       '</div>';
@@ -11010,16 +11933,33 @@ html body #app-hd #bs.sp:focus-visible{
     const greet = new Date().getHours() < 18 ? "Bonjour" : "Bonsoir";
     const sub = n(k.stk) + " kg de riz en stock · " + (alCount ? alCount + " alerte(s) à traiter" : "Aucune alerte critique");
 
+    const curYm = TODAY.slice(0, 7);
+    const allO = window.__gfAllOrders || S.orders;
+    const curDels = S.deliv.filter(d => (d.date || "").slice(0, 7) === curYm);
+    const mCa = curDels.reduce((a, d) => a + due(d), 0);
+    const mOp = curDels.reduce((a, d) => {
+      const o = allO.find(x => x.id == d.oid);
+      return a + (o ? (+d.kg || 0) * cpk(o) : 0);
+    }, 0);
+    const mFl = curDels.reduce((a, d) => a + dfee(d), 0);
+    const mBnTotal = mCa - mOp - mFl;
+    const mRawLbl = new Date(curYm + "-01T00:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+    const mLbl = mRawLbl.charAt(0).toUpperCase() + mRawLbl.slice(1);
+    const mBnSub = curDels.length
+      ? mLbl + " · CA " + cmp(mCa) + " − Op. " + cmp(mOp) + " − Livr. " + cmp(mFl)
+      : mLbl + " · Aucune vente enregistrée";
+
     const kpis = saasKpis([
       { label: "Chiffre d’affaires", value: f(k.ca), go: "liv||", kn: "Chiffre d’affaires" },
       { label: "Marge brute", value: f(k.mb), sub: "Taux : " + pc(k.tm), tone: k.mb >= 0 ? "ok" : "no", go: "fin||", kn: "Marge brute" },
-      { label: "Bénéfice net", value: f(k.bn), sub: "Après frais de livraison", tone: k.bn >= 0 ? "ok" : "no", go: "fin||", kn: "Bénéfice net" },
+      { label: "Bénéfice Net Total", value: f(mBnTotal), sub: mBnSub, tone: mBnTotal > 0 ? "ok" : mBnTotal < 0 ? "no" : "", go: "fin||", kn: "Bénéfice Net Total" },
+      { label: "Bénéfice net", value: f(k.bn), sub: "Cumulé après frais de livraison", tone: k.bn >= 0 ? "ok" : "no", go: "fin||", kn: "Bénéfice net" },
       { label: "Encaissé", value: f(k.enc), go: "liv||", kn: "Encaissé" },
       { label: "Créances clients", value: f(k.cre), sub: k.ret ? f(k.ret) + " en retard" : "Aucune échéance dépassée", tone: k.ret ? "no" : "", go: "liv|unpaid|", kn: "Créances clients" },
       { label: "Stock de riz", value: n(k.stk) + " kg", sub: k.stk < S.p.min ? "Sous le minimum (" + n(S.p.min) + " kg)" : "Minimum : " + n(S.p.min) + " kg", tone: k.stk < S.p.min ? "wa" : "", go: "stk||", kn: "Stock de riz" },
       { label: "Valeur du stock", value: f(k.val), go: "stk||", kn: "Valeur du stock" },
       { label: "Trésorerie estimée", value: f(k.tre), tone: k.tre < 0 ? "no" : "ok", go: "tre||", kn: "Trésorerie estimée" }
-    ], "c4");
+    ], "c3");
 
     const hyps = [
       ["own", "Transport camion propre (Ar / rotation)"],
@@ -11131,7 +12071,7 @@ html body #app-hd #bs.sp:focus-visible{
         const ds = x.rec ? dd(TODAY, x.rec) : null;
         return (
           '<tr>' +
-            '<td><span class="saas-lot">' + esc(lotN(o)) + '</span><br><small class="mut">' + esc(o.supplier) + '</small></td>' +
+            '<td>' + lotBtn(o) + '<br><small class="mut">' + esc(o.supplier) + '</small></td>' +
             '<td>' + dfr(odate(o)) + '</td>' +
             '<td class="n">' + n(net(o)) + '</td>' +
             '<td class="n">' + n(sold(o)) + '</td>' +
@@ -11196,6 +12136,28 @@ html body #app-hd #bs.sp:focus-visible{
      5. GROUPE 2 — COMMANDES, FOURNISSEURS, COÛTS & CATALOGUE
      ========================================================================== */
   view.ord = function () {
+    const supCounts = new Map();
+    S.orders.forEach(o => {
+      const nm = String(o.supplier || "").trim();
+      if (!nm) return;
+      const key = nm.toLowerCase();
+      const prev = supCounts.get(key) || { name: nm, count: 0 };
+      prev.count += 1;
+      supCounts.set(key, prev);
+    });
+    if (ordSup && !supCounts.has(ordSup.trim().toLowerCase())) {
+      supCounts.set(ordSup.trim().toLowerCase(), { name: ordSup.trim(), count: 0 });
+    }
+    const supOpts = [...supCounts.values()].sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
+    const supSelectHtml =
+      '<label class="sl">Fournisseur<select id="ord-sup-filter" data-ord-sup aria-label="Filtrer les lots par fournisseur">' +
+        '<option value="">Tous les fournisseurs (' + S.orders.length + ')</option>' +
+        supOpts.map(sp => {
+          const sel = ordSup && sp.name.toLowerCase() === ordSup.trim().toLowerCase();
+          return '<option value="' + esc(sp.name) + '"' + (sel ? ' selected' : '') + '>' + esc(sp.name) + ' (' + sp.count + ')</option>';
+        }).join("") +
+      '</select></label>';
+
     const list = rows("ord");
     const totalKg = S.orders.reduce((a, o) => a + o.kg, 0);
     const activeCount = S.orders.filter(o => !o.stg).length;
@@ -11301,10 +12263,9 @@ html body #app-hd #bs.sp:focus-visible{
           '<div class="saas-ord-top">' +
             '<div class="saas-ord-id">' +
               '<div class="saas-ord-title" data-ord-tog="' + o.id + '">' +
-                '<span class="saas-ord-prod">' + esc(o.product) + '</span>' +
-                '<span class="saas-lot">' + esc(lotN(o)) + '</span>' +
-                '<span class="mut" aria-hidden="true">·</span>' +
-                '<span class="saas-ord-sup">' + esc(o.supplier) + '</span>' +
+                '<span class="saas-ord-prod pn" style="--pcl:' + pcol(o.product) + '">' + esc(o.product) + '</span>' +
+                '<span class="saas-lot-pair"><span class="lotb saas-lot-lbl">Lot</span><span class="lotb saas-lot">' + esc(lotN(o)) + '</span></span>' +
+                '<span class="lotb saas-ord-sup">' + esc(o.supplier) + '</span>' +
               '</div>' +
               '<div class="saas-meta">' +
                 '<span>' + n(o.kg) + ' kg brut → <b>' + n(net(o)) + ' kg net</b></span>' +
@@ -11384,6 +12345,7 @@ html body #app-hd #bs.sp:focus-visible{
                 (wc.totDocker > 0 ? '<span>·</span><span>Docker : <b>' + f(wc.totDocker) + '</b></span>' : '') +
               '</div>' +
             '</div>' +
+            lotLossGaugeHtml(o, false) +
             '<div class="tw"><table class="saas-wchain-tb"><thead><tr><th>Étape</th><th class="n">Poids attendu</th><th class="n">Poids reçu</th><th class="n">Pertes</th><th class="n">Freinte de route</th><th class="n">Disponible</th><th class="n">Docker</th></tr></thead><tbody>' +
               weightRows +
               '<tr class="saas-wchain-tot"><td>Totaux cumulés</td><td class="n">' + n(wc.decGross) + ' kg</td><td class="n">' + n(wc.finalOut) + ' kg</td><td class="n">−' + n(wc.totLoss) + ' kg</td><td class="n">−' + n(wc.totFreinte) + ' kg</td><td class="n">' + n(net(o)) + ' kg</td><td class="n">' + (wc.totDocker > 0 ? f(wc.totDocker) : "—") + '</td></tr>' +
@@ -11420,8 +12382,10 @@ html body #app-hd #bs.sp:focus-visible{
           { label: "Reste à payer (achats)", value: f(dueBuy), tone: dueBuy > 0 ? "wa" : "ok", go: "fin||" },
           { label: "Riz disponible en stock", value: n(readyKg) + " kg", go: "stk||" }
         ], "c4") +
-        saasSortBar("ord", "Lot, fournisseur, produit, zone…", expAllBtn) +
-        (cards || saasEmpty('<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/>', "Aucune commande", "Créez votre première commande pour démarrer le circuit achat → décorticage → stockage → livraison.", '<button type="button" class="btn" data-a="new">+ Nouvelle commande</button>')) +
+        saasSortBar("ord", "Lot, fournisseur, produit, zone…", supSelectHtml + expAllBtn) +
+        (cards || (ordSup && S.orders.length
+          ? saasEmpty('<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/>', "Aucun lot pour ce fournisseur", "Aucun lot ne correspond au fournisseur « " + ordSup + " » avec les filtres actifs.", '<button type="button" class="btn g" data-ord-sup-rst>Afficher tous les fournisseurs</button>')
+          : saasEmpty('<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/>', "Aucune commande", "Créez votre première commande pour démarrer le circuit achat → décorticage → stockage → livraison.", '<button type="button" class="btn" data-a="new">+ Nouvelle commande</button>'))) +
       '</div>'
     );
   };
@@ -11454,9 +12418,9 @@ html body #app-hd #bs.sp:focus-visible{
     if (scSubTab == "crit") {
       panel = tb([["Critère"], ["Points", "n"], ["Progression"], ["Explication"]], r.cr.map(x => '<tr><td>' + x.l + '</td><td class="n"><b>' + fm1(x.pts) + '</b> / ' + x.max + '</td><td style="min-width:90px"><div class="scb s" style="--c:' + scLvl(x.pts / x.max * 100)[2] + '"><i style="width:' + (x.pts / x.max * 100) + '%"></i></div></td><td>' + esc(x.note) + '</td></tr>').join("") + '<tr><td><b>Total</b></td><td class="n"><b>' + r.total + '</b> / 100</td><td></td><td></td></tr>');
     } else if (scSubTab == "pays") {
-      panel = tb([["Date"], ["Commande"], ["Montant", "n"], ["Échéance"], ["Ponctualité"]], PY.map(({ d, o, p }) => { const lt = p.date ? dDiff(p.date, d.due) : null; return '<tr><td>' + (p.date ? dft(p.date, p.ts) : "Inconnue") + '</td><td>' + esc(o ? lotN(o) : "") + ' · ' + dfr(d.date) + '</td><td class="n">' + f(p.amt) + '</td><td>' + dfr(d.due) + '</td><td>' + (lt == null ? "—" : lt > 0 ? saasSt("no", "Retard " + lt + " j") : saasSt("ok", "À temps")) + '</td></tr>'; }).join(""), "Aucun paiement enregistré.");
+      panel = tb([["Date"], ["Commande"], ["Montant", "n"], ["Échéance"], ["Ponctualité"]], PY.map(({ d, o, p }) => { const lt = p.date ? dDiff(p.date, d.due) : null; return '<tr><td>' + (p.date ? dft(p.date, p.ts) : "Inconnue") + '</td><td>' + (o ? lotBtn(o) : "—") + ' <span class="mut">· ' + dfr(d.date) + '</span></td><td class="n">' + f(p.amt) + '</td><td>' + dfr(d.due) + '</td><td>' + (lt == null ? "—" : lt > 0 ? saasSt("no", "Retard " + lt + " j") : saasSt("ok", "À temps")) + '</td></tr>'; }).join(""), "Aucun paiement enregistré.");
     } else if (scSubTab == "ords") {
-      panel = tb([["Date"], ["Lot"], ["Qté (kg)", "n"], ["Montant", "n"], ["Payé", "n"], ["Reste", "n"], ["Échéance"], ["Statut"]], [...r.L].reverse().map(d => { const o = S.orders.find(x => x.id == d.oid); return '<tr><td>' + dfr(d.date) + '</td><td>' + esc(o ? lotN(o) : "") + '</td><td class="n">' + n(d.kg) + '</td><td class="n">' + f(due(d)) + '</td><td class="n">' + f(d.paid) + '</td><td class="n">' + f(rest(d)) + '</td><td>' + dfr(d.due) + '</td><td>' + (rest(d) <= 0 ? saasSt("ok", "Payée") : late(d) ? saasSt("no", "En retard") : d.paid > 0 ? saasSt("wa", "Partielle") : saasSt("wa", "Non payée")) + '</td></tr>'; }).join(""), "Aucune commande.");
+      panel = tb([["Date"], ["Lot"], ["Qté (kg)", "n"], ["Montant", "n"], ["Payé", "n"], ["Reste", "n"], ["Échéance"], ["Statut"]], [...r.L].reverse().map(d => { const o = S.orders.find(x => x.id == d.oid); return '<tr><td>' + dfr(d.date) + '</td><td>' + lotBtn(o) + '</td><td class="n">' + n(d.kg) + '</td><td class="n">' + f(due(d)) + '</td><td class="n">' + f(d.paid) + '</td><td class="n">' + f(rest(d)) + '</td><td>' + dfr(d.due) + '</td><td>' + (rest(d) <= 0 ? saasSt("ok", "Payée") : late(d) ? saasSt("no", "En retard") : d.paid > 0 ? saasSt("wa", "Partielle") : saasSt("wa", "Non payée")) + '</td></tr>'; }).join(""), "Aucune commande.");
     } else if (scSubTab == "disp") {
       panel = '<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="btn g s" data-a="dsadd" data-i="' + c.id + '">+ Nouveau dossier</button></div>' +
         tb([["Date"], ["Type"], ["Description"], ["Statut"], [""]], [...r.DS].sort((a, b) => b.date.localeCompare(a.date)).map(x => '<tr><td>' + dfr(x.date) + '</td><td>' + DT[x.type] + '</td><td>' + esc(x.desc) + '</td><td>' + (x.st == "ouvert" ? saasSt("no", "Ouvert") : saasSt("ok", "Résolu")) + '</td><td class="ra">' + (x.st == "ouvert" ? '<button class="btn g s" data-a="dsres" data-i="' + x.id + '">Résoudre</button> ' : '') + '<button class="btn g s ibt" data-a="dsed" data-i="' + x.id + '" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button> <button class="btn d s ibt" data-a="dsdel" data-i="' + x.id + '" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></td></tr>').join(""), "Aucun litige ou réclamation.");
@@ -11471,7 +12435,7 @@ html body #app-hd #bs.sp:focus-visible{
   sDetail = function (s, m) {
     const NC = CHK[1][1].length;
     const tb = (h, b, e) => '<div class="tw"><table><thead><tr>' + h.map(x => '<th' + (x[1] ? ' class="' + x[1] + '"' : '') + '>' + x[0] + '</th>').join("") + '</tr></thead><tbody>' + (b || '<tr><td colspan="' + h.length + '" class="mut">' + e + '</td></tr>') + '</tbody></table></div>';
-    const lot = id => { const o = S.orders.find(x => x.id == id); return o ? esc(lotN(o)) : "—"; };
+    const lot = id => { const o = S.orders.find(x => x.id == id); return lotBtn(o); };
     const O = [...m.O].reverse();
     const tabs = [
       ["crit", "Critères (" + m.cr.length + ")"],
@@ -11486,9 +12450,9 @@ html body #app-hd #bs.sp:focus-visible{
     if (ssSubTab == "crit") {
       panel = tb([["Critère (checklist Commande fournisseur)"], ["Points", "n"], ["Progression"], ["Explication"]], m.cr.map(x => '<tr><td>' + esc(x.l) + '</td><td class="n"><b>' + (x.neg ? "−" + fm1(-x.pts) : fm1(x.pts)) + '</b> / ' + x.max + '</td><td style="min-width:90px"><div class="scb s" style="--c:' + (x.neg ? "var(--no)" : scLvl(x.pts / x.max * 100)[2]) + '"><i style="width:' + (Math.abs(x.pts) / x.max * 100) + '%"></i></div></td><td>' + esc(x.note) + '</td></tr>').join("") + '<tr><td><b>Total</b></td><td class="n"><b>' + m.total + '</b> / 100</td><td></td><td></td></tr>');
     } else if (ssSubTab == "ck") {
-      panel = tb([["Date"], ["Lot"], ["Checklist", "n"], ["Points non cochés"], [""]], O.map(o => { const k = ckOk(o) ? CHK[1][1].filter((_, j) => ckv(o, j)).length : null; return '<tr><td>' + dft(o.d, o.ts) + '</td><td>' + esc(lotN(o)) + '</td><td class="n">' + (k == null ? saasSt("wa", "Non renseignée") : k + " / " + NC) + '</td><td>' + (k == null ? "—" : CHK[1][1].filter((_, j) => !ckv(o, j)).map(esc).join(" · ") || "Aucun") + '</td><td class="ra"><button class="btn g s" data-sa="ck" data-i="' + o.id + '">' + (k == null ? "Renseigner" : "Modifier") + '</button></td></tr>'; }).join(""), "Aucune commande.");
+      panel = tb([["Date"], ["Lot"], ["Checklist", "n"], ["Points non cochés"], [""]], O.map(o => { const k = ckOk(o) ? CHK[1][1].filter((_, j) => ckv(o, j)).length : null; return '<tr><td>' + dft(o.d, o.ts) + '</td><td>' + lotBtn(o) + '</td><td class="n">' + (k == null ? saasSt("wa", "Non renseignée") : k + " / " + NC) + '</td><td>' + (k == null ? "—" : CHK[1][1].filter((_, j) => !ckv(o, j)).map(esc).join(" · ") || "Aucun") + '</td><td class="ra"><button class="btn g s" data-sa="ck" data-i="' + o.id + '">' + (k == null ? "Renseigner" : "Modifier") + '</button></td></tr>'; }).join(""), "Aucune commande.");
     } else if (ssSubTab == "ords") {
-      panel = tb([["Date"], ["Lot"], ["Produit"], ["Qté (kg)", "n"], ["Montant", "n"], ["Étape"], ["Humidité", "n"]], O.map(o => '<tr><td>' + dft(o.d, o.ts) + '</td><td>' + esc(lotN(o)) + '</td><td>' + esc(o.product) + '</td><td class="n">' + n(o.kg) + '</td><td class="n">' + f(o.kg * o.price) + '</td><td>' + (ST[cur(o)] || "—") + '</td><td class="n">' + (o.hum == null ? "—" : o.hum + " %" + (o.hum > S.p.seuil ? " ⚠" : "")) + '</td></tr>').join(""), "Aucune commande.");
+      panel = tb([["Date"], ["Lot"], ["Produit"], ["Qté (kg)", "n"], ["Montant", "n"], ["Étape"], ["Humidité", "n"]], O.map(o => '<tr><td>' + dft(o.d, o.ts) + '</td><td>' + lotBtn(o) + '</td><td>' + esc(o.product) + '</td><td class="n">' + n(o.kg) + '</td><td class="n">' + f(o.kg * o.price) + '</td><td>' + (ST[cur(o)] || "—") + '</td><td class="n">' + (o.hum == null ? "—" : o.hum + " %" + (o.hum > S.p.seuil ? " ⚠" : "")) + '</td></tr>').join(""), "Aucune commande.");
     } else if (ssSubTab == "disp") {
       panel = '<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" class="btn g s" data-sa="dadd" data-i="' + s.id + '">+ Nouveau dossier</button></div>' +
         tb([["Date"], ["Type"], ["Lot"], ["Retard", "n"], ["Description"], ["Statut"], [""]], [...m.D].sort((a, b) => b.date.localeCompare(a.date)).map(x => '<tr><td>' + dfr(x.date) + '</td><td>' + SDT[x.type] + '</td><td>' + lot(x.oid) + '</td><td class="n">' + (x.type == "ret" ? (x.days || 0) + " j" : "—") + '</td><td>' + esc(x.desc) + '</td><td>' + (x.st == "ouvert" ? saasSt("no", "Ouvert") : saasSt("ok", "Résolu")) + '</td><td class="ra">' + (x.st == "ouvert" ? '<button class="btn g s" data-sa="dres" data-i="' + x.id + '">Résoudre</button> ' : '') + '<button class="btn g s ibt" data-sa="ded" data-i="' + x.id + '" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button> <button class="btn d s ibt" data-sa="ddel" data-i="' + x.id + '" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></td></tr>').join(""), "Aucun litige ou retard.");
@@ -11578,7 +12542,7 @@ html body #app-hd #bs.sp:focus-visible{
                   ? '<div class="tw" style="margin-top:12px;border-top:1px solid var(--saas-bd);padding-top:10px"><table><thead><tr><th>Date</th><th>Lot</th><th class="n">Qté</th><th class="n">Montant</th><th class="n">Reste</th><th>Échéance</th><th></th></tr></thead><tbody>' +
                       L.map(d => {
                         const o = S.orders.find(x => x.id == d.oid);
-                        return '<tr><td>' + dfr(d.date) + '</td><td>' + (o ? '<button type="button" class="tvb" data-go="ord||o-' + o.id + '">' + esc(lotN(o)) + '</button>' : "") + '</td><td class="n">' + n(d.kg) + ' kg</td><td class="n">' + f(due(d)) + '</td><td class="n">' + (rest(d) > 0 ? f(rest(d)) : saasSt("ok", "Payé")) + '</td><td>' + dfr(d.due) + (late(d) ? ' ' + saasSt("no", "Retard") : '') + '</td><td class="ra" style="white-space:nowrap">' + (rest(d) > 0 ? '<button class="btn g s" data-a="pay" data-i="' + d.id + '">Encaisser</button> ' : '') + '<button class="btn g s ibt" data-a="dedit" data-i="' + d.id + '" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button></td></tr>';
+                        return '<tr><td>' + dfr(d.date) + '</td><td>' + lotBtn(o) + '</td><td class="n">' + n(d.kg) + ' kg</td><td class="n">' + f(due(d)) + '</td><td class="n">' + (rest(d) > 0 ? f(rest(d)) : saasSt("ok", "Payé")) + '</td><td>' + dfr(d.due) + (late(d) ? ' ' + saasSt("no", "Retard") : '') + '</td><td class="ra" style="white-space:nowrap">' + (rest(d) > 0 ? '<button class="btn g s" data-a="pay" data-i="' + d.id + '">Encaisser</button> ' : '') + '<button class="btn g s ibt" data-a="dedit" data-i="' + d.id + '" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button></td></tr>';
                       }).join("") +
                     '</tbody></table></div>'
                   : '') +
@@ -11643,10 +12607,199 @@ html body #app-hd #bs.sp:focus-visible{
     );
   };
 
+  let prodPriceSel = "";
+
+  function prodPriceOptions() {
+    const allO = window.__gfAllOrders || S.orders;
+    const map = new Map();
+    S.prods.forEach(p => {
+      if (!gfCatOk(p.cat || catGuess(p.name))) return;
+      const k = gfNm(p.name);
+      if (k && !map.has(k)) map.set(k, p.name);
+    });
+    allO.forEach(o => {
+      const nm0 = String(o.product || "").trim();
+      if (!nm0 || !gfCatOk(catOf(nm0))) return;
+      const k = gfNm(nm0);
+      if (!map.has(k)) map.set(k, nm0);
+    });
+    return [...map.values()].sort((a, b) => nm(a, b));
+  }
+
+  function prodResolvePriceSel(prods) {
+    const allO = window.__gfAllOrders || S.orders;
+    if (GF.prod) {
+      const m = prods.find(p => gfNm(p) === gfNm(GF.prod));
+      if (m) return m;
+    }
+    if (prodPriceSel === "__compare__") return "__compare__";
+    if (prodPriceSel) {
+      const m = prods.find(p => gfNm(p) === gfNm(prodPriceSel));
+      if (m) return m;
+    }
+    const withPriced = prods.find(p =>
+      allO.some(o => gfNm(o.product) === gfNm(p) && (+o.kg || 0) > 0 && (+o.price || 0) > 0)
+    );
+    return withPriced || prods[0] || "";
+  }
+
+  function prodBuildPriceSeries(sel) {
+    const allO = (window.__gfAllOrders || S.orders).filter(o => {
+      if (!((+o.kg || 0) > 0 && (+o.price || 0) > 0)) return false;
+      const dStr = odate(o);
+      if (!/^\d{4}-\d{2}-\d{2}/.test(dStr)) return false;
+      if (gfDateOn() && !gfInDate(dStr)) return false;
+      if (!gfCatOk(catOf(o.product))) return false;
+      return true;
+    });
+    if (!allO.length) return [];
+
+    if (sel === "__compare__") {
+      let minYm = "9999-12", maxYm = "0000-00";
+      allO.forEach(o => {
+        const ym = odate(o).slice(0, 7);
+        if (ym < minYm) minYm = ym;
+        if (ym > maxYm) maxYm = ym;
+      });
+      const months = [];
+      let [y, m] = minYm.split("-").map(Number);
+      const [ey, em] = maxYm.split("-").map(Number);
+      while (y < ey || (y === ey && m <= em)) {
+        const ym = y + "-" + String(m).padStart(2, "0");
+        const dt = new Date(y, m - 1, 1);
+        months.push({
+          key: ym,
+          label: dt.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }),
+          fullLabel: dt.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })
+        });
+        m++;
+        if (m > 12) { m = 1; y++; }
+      }
+      const timeline = months.slice(-24);
+      const mIdx = new Map(timeline.map((x, i) => [x.key, i]));
+      const mkPts = () => timeline.map(x => ({
+        key: x.key, label: x.label, fullLabel: x.fullLabel,
+        avgPrice: null, minPrice: 0, maxPrice: 0, kg: 0, spent: 0, count: 0
+      }));
+      const byP = new Map();
+      allO.forEach(o => {
+        const idx = mIdx.get(odate(o).slice(0, 7));
+        if (idx == null) return;
+        const pNm = String(o.product || "").trim() || "Sans produit";
+        const k = gfNm(pNm);
+        let entry = byP.get(k);
+        if (!entry) {
+          entry = { id: k, name: pNm, totalSpent: 0, points: mkPts() };
+          byP.set(k, entry);
+        }
+        const kg = +o.kg || 0, pr = +o.price || 0, sp = kg * pr;
+        const pt = entry.points[idx];
+        pt.minPrice = pt.count ? Math.min(pt.minPrice, pr) : pr;
+        pt.maxPrice = pt.count ? Math.max(pt.maxPrice, pr) : pr;
+        pt.kg += kg; pt.spent += sp; pt.count += 1;
+        pt.avgPrice = pt.kg > 0 ? pt.spent / pt.kg : null;
+        entry.totalSpent += sp;
+      });
+      return [...byP.values()].sort((a, b) => b.totalSpent - a.totalSpent).slice(0, 6);
+    }
+
+    const targetKey = gfNm(sel);
+    const matching = allO
+      .filter(o => gfNm(o.product) === targetKey)
+      .sort((a, b) => odate(a).localeCompare(odate(b)) || a.id - b.id);
+    if (!matching.length) return [];
+
+    const distinctMonths = new Set(matching.map(o => odate(o).slice(0, 7)));
+    if (distinctMonths.size > 1) {
+      const sortedM = [...distinctMonths].sort();
+      const minYm = sortedM[0], maxYm = sortedM[sortedM.length - 1];
+      const months = [];
+      let [y, m] = minYm.split("-").map(Number);
+      const [ey, em] = maxYm.split("-").map(Number);
+      while (y < ey || (y === ey && m <= em)) {
+        const ym = y + "-" + String(m).padStart(2, "0");
+        const dt = new Date(y, m - 1, 1);
+        months.push({
+          key: ym,
+          label: dt.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }),
+          fullLabel: dt.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })
+        });
+        m++;
+        if (m > 12) { m = 1; y++; }
+      }
+      const timeline = months.slice(-24);
+      const mIdx = new Map(timeline.map((x, i) => [x.key, i]));
+      const pts = timeline.map(x => ({
+        key: x.key, label: x.label, fullLabel: x.fullLabel,
+        avgPrice: null, minPrice: 0, maxPrice: 0, kg: 0, spent: 0, count: 0
+      }));
+      matching.forEach(o => {
+        const idx = mIdx.get(odate(o).slice(0, 7));
+        if (idx == null) return;
+        const kg = +o.kg || 0, pr = +o.price || 0, sp = kg * pr;
+        const pt = pts[idx];
+        pt.minPrice = pt.count ? Math.min(pt.minPrice, pr) : pr;
+        pt.maxPrice = pt.count ? Math.max(pt.maxPrice, pr) : pr;
+        pt.kg += kg; pt.spent += sp; pt.count += 1;
+        pt.avgPrice = pt.kg > 0 ? pt.spent / pt.kg : null;
+      });
+      return [{ id: targetKey, name: sel, points: pts }];
+    }
+
+    const pts = matching.map((o, idx) => {
+      const dStr = odate(o);
+      const kg = +o.kg || 0, pr = +o.price || 0;
+      return {
+        key: dStr + "#" + o.id + "-" + idx,
+        label: dfr(dStr) + (matching.length > 1 ? " · " + lotN(o) : ""),
+        fullLabel: dfr(dStr) + " · " + lotN(o) + " (" + o.supplier + ")",
+        avgPrice: pr,
+        minPrice: pr,
+        maxPrice: pr,
+        kg,
+        spent: kg * pr,
+        count: 1
+      };
+    });
+    return [{ id: targetKey, name: sel, points: pts }];
+  }
+
+  function mountProdPriceChart() {
+    const el = document.getElementById("prod-price-chart");
+    if (!el || typeof window.renderPurchasePriceChart !== "function") return;
+    const prods = prodPriceOptions();
+    const selEl = document.getElementById("prod-price-sel");
+    const sel = selEl ? selEl.value : prodResolvePriceSel(prods);
+    const series = sel ? prodBuildPriceSeries(sel) : [];
+    const subEl = document.getElementById("prod-price-sub");
+    if (subEl) {
+      subEl.textContent = sel === "__compare__"
+        ? "Comparaison mensuelle du prix d’achat moyen pondéré (Ar/kg) jusqu’à 6 produits"
+        : sel
+          ? "Évolution historique du prix d’achat moyen pondéré pour « " + sel + " » (Ar/kg)"
+          : "Sélectionnez un produit pour suivre l’historique de son prix d’achat";
+    }
+    window.renderPurchasePriceChart(el, series, {
+      formatAr: v => f(v),
+      formatKg: v => n(v) + " kg",
+      formatCompactAr: v => cmp(v),
+      emptyText: sel === "__compare__"
+        ? "Aucune commande chiffrée enregistrée pour comparer les prix d’achat."
+        : sel
+          ? "Aucune commande chiffrée enregistrée pour « " + sel + " »."
+          : "Ajoutez un produit et saisissez des commandes pour afficher la courbe."
+    });
+  }
+  window.__onD3ProdPriceReady = mountProdPriceChart;
+
   view.prod = function () {
     const list = rows("prod");
     const nGr = S.prods.filter(p => p.cat != "epices").length;
     const nEp = S.prods.filter(p => p.cat == "epices").length;
+    const priceOpts = prodPriceOptions();
+    const priceSel = prodResolvePriceSel(priceOpts);
+    prodPriceSel = priceSel;
+    setTimeout(mountProdPriceChart, 0);
 
     return (
       '<div class="saas-page">' +
@@ -11661,6 +12814,23 @@ html body #app-hd #bs.sp:focus-visible{
           { label: "Grains", value: n(nGr) },
           { label: "Épices", value: n(nEp) }
         ], "c3") +
+        '<section class="card" id="prod-price-card" aria-label="Évolution historique du prix d’achat moyen">' +
+          '<div class="ana-line-hd">' +
+            '<div>' +
+              '<h3 style="margin:0 0 2px">Évolution historique du prix d’achat moyen</h3>' +
+              '<p class="mut" id="prod-price-sub" style="margin:0;font-size:12.5px">Suivi pondéré par commande et par période (Ar/kg)</p>' +
+            '</div>' +
+            '<div class="ana-line-ctl">' +
+              '<label>Produit' +
+                '<select id="prod-price-sel" aria-label="Sélectionner un produit pour le graphique de prix d’achat">' +
+                  (priceOpts.length > 1 ? '<option value="__compare__"' + (priceSel === "__compare__" ? ' selected' : '') + '>Comparer les produits (courbes)</option>' : '') +
+                  priceOpts.map(nm0 => '<option value="' + esc(nm0) + '"' + (priceSel !== "__compare__" && gfNm(priceSel) === gfNm(nm0) ? ' selected' : '') + '>' + esc(nm0) + '</option>').join("") +
+                '</select>' +
+              '</label>' +
+            '</div>' +
+          '</div>' +
+          '<div id="prod-price-chart"></div>' +
+        '</section>' +
         saasSortBar("prod", "Nom du produit ou étape…") +
         (list.length
           ? '<div class="saas-tw"><div class="tw"><table><thead><tr><th>Produit</th><th>Catégorie</th><th>Étapes de traitement</th><th class="n">Stock</th><th>Ajouté le</th><th class="n">Commandes</th><th class="ra">Actions</th></tr></thead><tbody>' +
@@ -11670,9 +12840,9 @@ html body #app-hd #bs.sp:focus-visible{
                 const stkLv = gfStkLevelForKg(stk);
                 const stkAct = gfNm(GF.prod) == gfNm(p.name) && !!GF.stk;
                 const stkCls = stkLv == "out" ? " is-empty" : stkLv == "low" ? " is-low" : "";
-                return '<tr><td><strong>' + esc(p.name) + '</strong></td><td>' + (p.cat == "epices" ? saasSt("wa", "Épices") : saasSt("nu", "Grains")) + '</td><td>' + (esc(prodTxt(p)) || "Aucune") + '</td><td class="n"><button type="button" class="pp-stk-btn' + stkCls + '" data-gf-prodstk="' + esc(p.name) + '" aria-pressed="' + stkAct + '" title="' + (stkAct ? 'Cliquer pour réinitialiser le filtre de stock' : 'Filtrer par ce niveau de stock (' + esc(p.name) + ')') + '">' + n(stk) + ' kg</button></td><td>' + (p.seed ? "Par défaut" : dft(p.d, p.ts)) + '</td><td class="n">' + (c ? '<button type="button" class="tvb" data-go="ord" data-gq="' + esc(p.name) + '">' + c + '</button>' : "0") + '</td><td class="ra" style="white-space:nowrap"><button class="btn g s ibt" data-a="predit" data-i="' + p.id + '" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button> <button class="btn d s ibt" data-a="prdel" data-i="' + p.id + '" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></td></tr>';
+                return '<tr><td><strong>' + esc(p.name) + '</strong></td><td>' + (p.cat == "epices" ? saasSt("wa", "Épices") : saasSt("nu", "Grains")) + '</td><td>' + (esc(prodTxt(p)) || "Aucune") + '</td><td class="n"><button type="button" class="pp-stk-btn' + stkCls + '" data-gf-prodstk="' + esc(p.name) + '" aria-pressed="' + stkAct + '" title="' + (stkAct ? 'Cliquer pour réinitialiser le filtre de stock' : 'Filtrer par ce niveau de stock (' + esc(p.name) + ')') + '">' + n(stk) + ' kg</button></td><td>' + (p.seed ? "Par défaut" : dft(p.d, p.ts)) + '</td><td class="n">' + (c ? '<button type="button" class="tvb" data-go="ord" data-gq="' + esc(p.name) + '">' + c + '</button>' : "0") + '</td><td class="ra" style="white-space:nowrap"><button type="button" class="btn g s" data-prod-chart="' + esc(p.name) + '" title="Afficher l’évolution historique du prix d’achat">Évolution prix</button> <button class="btn g s ibt" data-a="predit" data-i="' + p.id + '" aria-label="Modifier"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button> <button class="btn d s ibt" data-a="prdel" data-i="' + p.id + '" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></td></tr>';
               }).join("") +
-            '</tbody></table></div></div><p class="mut">Les étapes configurées s’appliquent aux nouvelles commandes. Cliquez sur une valeur de stock pour ouvrir et appliquer le filtre correspondant.</p>'
+            '</tbody></table></div></div><p class="mut">Les étapes configurées s’appliquent aux nouvelles commandes. Cliquez sur une valeur de stock pour appliquer le filtre ou sur « Évolution prix » pour afficher la courbe d’achat.</p>'
           : saasEmpty('<path d="M12 2l9 4.5v11L12 22l-9-4.5v-11z"/>', "Aucun produit au catalogue", gfOn() ? "Aucun produit ne correspond au filtre actif." : "Ajoutez un produit pour le proposer automatiquement lors de la saisie d’une commande.", gfOn() ? '<button type="button" class="btn g" data-gf="x">Réinitialiser le filtre</button>' : '<button type="button" class="btn" data-a="pradd">+ Ajouter un produit</button>')) +
       '</div>'
     );
@@ -11684,12 +12854,34 @@ html body #app-hd #bs.sp:focus-visible{
   function stkExpInfo(o) {
     const x = qdLx(o);
     const phys = Math.max(0, stock(o) - qdLoss(o));
-    if (!x.exp) return { exp: "", days: null, phys, soon: false, expired: false, urgent: false };
+    if (!x.exp) return { exp: "", days: null, phys, soon: false, crit: false, expired: false, urgent: false };
     const days = dd(x.exp);
     const active = phys > 0;
     const expired = active && days < 0;
-    const soon = active && days >= 0 && days < 15;
-    return { exp: x.exp, days, phys, soon, expired, urgent: expired || soon };
+    const crit = active && days < 7;
+    const soon = active && days >= 0 && days <= 15;
+    return { exp: x.exp, days, phys, soon, crit, expired, urgent: expired || soon };
+  }
+
+  function stkExpAlertIcon(info) {
+    if (!info || !info.exp || info.phys <= 0 || !info.urgent) return "";
+    const isRed = info.crit;
+    const cls = isRed ? "is-red" : "is-yellow";
+    const title = info.expired
+      ? "Alerte rouge : lot expiré depuis " + Math.abs(info.days) + " j"
+      : info.days === 0
+        ? "Alerte rouge : expire aujourd’hui"
+        : isRed
+          ? "Alerte rouge : expire dans moins de 7 jours (" + info.days + " j)"
+          : "Alerte jaune : expire sous 15 jours (" + info.days + " j)";
+    return (
+      '<span class="saas-exp-dt-ic ' + cls + '" role="img" aria-label="' + esc(title) + '" title="' + esc(title) + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+          '<path class="tri" d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>' +
+          '<path class="bang" d="M12 9v4M12 17h.01"/>' +
+        '</svg>' +
+      '</span>'
+    );
   }
 
   function stkExpBadge(info, o) {
@@ -11699,16 +12891,20 @@ html body #app-hd #bs.sp:focus-visible{
     if (info.phys <= 0) {
       return '<span class="mut">' + dfr(info.exp) + '</span>';
     }
+    const ic = stkExpAlertIcon(info);
     if (info.expired) {
-      return saasSt("no", "Expiré (" + Math.abs(info.days) + " j)") + '<div class="mut" style="font-size:11px;margin-top:2px">' + dfr(info.exp) + '</div>';
+      return '<div class="saas-exp-dt-wrap">' + ic + '<strong>' + dfr(info.exp) + '</strong></div><div style="margin-top:3px">' + saasSt("no", "Expiré (" + Math.abs(info.days) + " j)") + '</div>';
     }
     if (info.days === 0) {
-      return saasSt("no", "Expire aujourd’hui") + '<div class="mut" style="font-size:11px;margin-top:2px">' + dfr(info.exp) + '</div>';
+      return '<div class="saas-exp-dt-wrap">' + ic + '<strong>' + dfr(info.exp) + '</strong></div><div style="margin-top:3px">' + saasSt("no", "Expire aujourd’hui") + '</div>';
     }
-    if (info.days < 15) {
-      return saasSt("wa", "Expire dans " + info.days + " j") + '<div class="mut" style="font-size:11px;margin-top:2px">' + dfr(info.exp) + '</div>';
+    if (info.crit) {
+      return '<div class="saas-exp-dt-wrap">' + ic + '<strong>' + dfr(info.exp) + '</strong></div><div style="margin-top:3px">' + saasSt("no", "Expire dans " + info.days + " j") + '</div>';
     }
-    return '<span>' + dfr(info.exp) + '</span><div class="mut" style="font-size:11px">' + info.days + ' j restants</div>';
+    if (info.days <= 15) {
+      return '<div class="saas-exp-dt-wrap">' + ic + '<strong>' + dfr(info.exp) + '</strong></div><div style="margin-top:3px">' + saasSt("wa", "Expire dans " + info.days + " j") + '</div>';
+    }
+    return '<span class="saas-exp-dt-wrap"><span>' + dfr(info.exp) + '</span></span><div class="mut" style="font-size:11px">' + info.days + ' j restants</div>';
   }
 
   function stkMovements(o) {
@@ -11994,9 +13190,9 @@ html body #app-hd #bs.sp:focus-visible{
         if (tab === "stk" && typeof window.saasToast === "function") {
           window.saasToast(
             urgentLots.length === 1
-              ? "Alerte péremption : 1 lot expire dans moins de 15 jours (" + lotN(urgentLots[0].o) + ")."
-              : "Alerte péremption : " + urgentLots.length + " lots expirent dans moins de 15 jours.",
-            urgentLots.some(x => x.info.expired || x.info.days === 0) ? "no" : "wa",
+              ? "Alerte péremption : 1 lot expire sous 15 jours (" + lotN(urgentLots[0].o) + ")."
+              : "Alerte péremption : " + urgentLots.length + " lots expirent sous 15 jours.",
+            urgentLots.some(x => x.info.crit) ? "no" : "wa",
             4800
           );
         }
@@ -12004,13 +13200,13 @@ html body #app-hd #bs.sp:focus-visible{
     }
 
     const expBanner = urgentLots.length
-      ? '<section class="saas-exp-banner' + (urgentLots.some(x => x.info.expired || x.info.days === 0) ? ' is-crit' : '') + '" role="alert">' +
+      ? '<section class="saas-exp-banner' + (urgentLots.some(x => x.info.crit) ? ' is-crit' : '') + '" role="alert">' +
           '<div class="saas-exp-hd">' +
             '<div class="saas-exp-title">' +
               '<span class="saas-exp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>' +
               '<div>' +
-                '<strong>Péremption imminente (&lt; 15 jours) — ' + urgentLots.length + ' lot' + (urgentLots.length > 1 ? 's' : '') + ' en stock concerné' + (urgentLots.length > 1 ? 's' : '') + '</strong>' +
-                '<p>Priorisez la sortie ou le contrôle qualité des lots ci-dessous avant dépréciation.</p>' +
+                '<strong>Péremption imminente (&le; 15 jours) — ' + urgentLots.length + ' lot' + (urgentLots.length > 1 ? 's' : '') + ' en stock concerné' + (urgentLots.length > 1 ? 's' : '') + '</strong>' +
+                '<p>Alerte jaune (&le; 15 j) et rouge (&lt; 7 j) : priorisez la sortie ou le contrôle qualité des lots ci-dessous.</p>' +
               '</div>' +
             '</div>' +
             '<button type="button" class="btn g s saas-exp-filter-btn" data-stk-expfilter="1" aria-pressed="' + stkExpOnly + '">' +
@@ -12024,15 +13220,15 @@ html body #app-hd #bs.sp:focus-visible{
                 : info.days === 0
                   ? 'Expire aujourd’hui'
                   : 'Dans ' + info.days + ' j';
-              const stTone = (info.expired || info.days === 0) ? 'no' : 'wa';
+              const stTone = info.crit ? 'no' : 'wa';
               return (
                 '<div class="saas-exp-item">' +
                   '<div class="saas-exp-item-main">' +
                     '<div class="saas-exp-item-top">' +
-                      '<span class="saas-lot">' + esc(lotN(o)) + '</span>' +
+                      lotBtn(o) +
                       saasSt(stTone, stLabel) +
                     '</div>' +
-                    '<div class="saas-exp-item-meta">' + esc(o.product) + ' · ' + esc(o.loc || "—") + ' · <b>' + n(info.phys) + ' kg</b> · ' + dfr(info.exp) + '</div>' +
+                    '<div class="saas-exp-item-meta">' + esc(o.product) + ' · ' + esc(o.loc || "—") + ' · <b>' + n(info.phys) + ' kg</b> · <span class="saas-exp-dt-wrap">' + stkExpAlertIcon(info) + '<span>' + dfr(info.exp) + '</span></span></div>' +
                   '</div>' +
                   '<div class="saas-exp-item-acts">' +
                     '<button type="button" class="btn g s" data-stkhist="' + o.id + '">Mouvements</button>' +
@@ -12054,7 +13250,7 @@ html body #app-hd #bs.sp:focus-visible{
         '<label class="sl">Trier<select data-sort="stk">' +
           SO.stk.map(o => '<option value="' + o[0] + '"' + (srt.stk == o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join("") +
         '</select></label>' +
-        (urgentLots.length ? '<button type="button" class="btn g s saas-exp-filter-btn" data-stk-expfilter="1" aria-pressed="' + stkExpOnly + '">Péremption &lt; 15 j (' + urgentLots.length + ')</button>' : '') +
+        (urgentLots.length ? '<button type="button" class="btn g s saas-exp-filter-btn" data-stk-expfilter="1" aria-pressed="' + stkExpOnly + '">Péremption &le; 15 j (' + urgentLots.length + ')</button>' : '') +
         (allStocked.length && stkHistId === 0 ? '<button type="button" class="btn g s" data-stkhist-open="1">Afficher l’historique des mouvements</button>' : '') +
         '<span class="saas-cnt">' + list.length + ' résultat(s)</span>' +
       '</div>';
@@ -12065,16 +13261,18 @@ html body #app-hd #bs.sp:focus-visible{
           group: "Stocks & Inventaire",
           title: "Stock et traçabilité FIFO",
           subtitle: "Suivi physique par lot et par zone : le lot le plus ancien sort en priorité.",
-          actions: t > 0
-            ? '<button type="button" class="btn" data-a="dnew">+ Nouvelle livraison</button>'
-            : '<button type="button" class="btn" data-a="new">+ Nouvelle commande</button>'
+          actions:
+            '<button type="button" class="btn g" data-a="stkadd">+ Ajouter un lot en stock</button>' +
+            (t > 0
+              ? '<button type="button" class="btn" data-a="dnew">+ Nouvelle livraison</button>'
+              : '<button type="button" class="btn" data-a="new">+ Nouvelle commande</button>')
         }) +
         expBanner +
         saasKpis([
           { label: "Stock total disponible", value: n(t) + " kg", tone: t < S.p.min ? "no" : "ok" },
           { label: "Seuil minimum", value: n(S.p.min) + " kg", sub: t < S.p.min ? "Réapprovisionnement conseillé" : "Niveau conforme", tone: t < S.p.min ? "wa" : "ok" },
           { label: "Valeur du stock (revient)", value: f(val) },
-          { label: "Lot prioritaire FIFO", value: first ? '<span class="saas-mono">' + esc(lotN(first)) + '</span>' : "—", sub: first ? esc(first.loc) + " · " + n(stock(first)) + " kg restants" : "Aucun lot disponible" }
+          { label: "Lot prioritaire FIFO", value: first ? lotBtn(first) : "—", sub: first ? esc(first.loc) + " · " + n(stock(first)) + " kg restants" : "Aucun lot disponible" }
         ], "c4") +
         sortBarHtml +
         (list.length
@@ -12083,12 +13281,12 @@ html body #app-hd #bs.sp:focus-visible{
                 const expInfo = stkExpInfo(o);
                 const lossKg = qdLoss(o);
                 const rowCls = [
-                  expInfo.expired || (expInfo.urgent && expInfo.days === 0) ? "saas-row-exp-no" : expInfo.soon ? "saas-row-exp-wa" : "",
+                  expInfo.crit ? "saas-row-exp-no" : expInfo.soon ? "saas-row-exp-wa" : "",
                   selHistLot && selHistLot.id == o.id ? "saas-row-active" : ""
                 ].filter(Boolean).join(" ");
                 return (
                   '<tr' + (rowCls ? ' class="' + rowCls + '"' : '') + '>' +
-                    '<td><span class="saas-lot">' + esc(lotN(o)) + '</span>' + (o === first ? ' ' + saasSt("wa", "FIFO · 1er") : '') + '</td>' +
+                    '<td>' + lotBtn(o) + (o === first ? ' ' + saasSt("wa", "FIFO · 1er") : '') + '</td>' +
                     '<td>' + esc(o.supplier) + '</td>' +
                     '<td>' + esc(o.product) + '</td>' +
                     '<td>' + esc(o.loc) + '</td>' +
@@ -12108,7 +13306,7 @@ html body #app-hd #bs.sp:focus-visible{
                 );
               }).join("") +
             '</tbody></table></div></div><p class="mut">Règle FIFO : le lot le plus ancien sort en premier. Toute modification directe du stock demande le code de sécurité.</p>'
-          : saasEmpty('<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/>', stkExpOnly ? "Aucun lot expirant sous 15 jours dans ce filtre" : "Aucun lot en stock", stkExpOnly ? "Désactivez le filtre péremption ou élargissez votre recherche." : "Validez l’étape Stockage d’une commande pour voir apparaître vos lots disponibles.", stkExpOnly ? '<button type="button" class="btn g" data-stk-expfilter="1">Afficher tous les lots</button>' : '<button type="button" class="btn g" data-tab="ord">Ouvrir les commandes</button>')) +
+          : saasEmpty('<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/>', stkExpOnly ? "Aucun lot expirant sous 15 jours dans ce filtre" : "Aucun lot en stock", stkExpOnly ? "Désactivez le filtre péremption ou élargissez votre recherche." : "Ajoutez un lot manuellement ou validez l’étape Stockage d’une commande.", stkExpOnly ? '<button type="button" class="btn g" data-stk-expfilter="1">Afficher tous les lots</button>' : '<button type="button" class="btn" data-a="stkadd">+ Ajouter un lot en stock</button> <button type="button" class="btn g" data-tab="ord">Ouvrir les commandes</button>')) +
         (selHistLot ? stkRenderHistPanel(selHistLot, allStocked) : '') +
       '</div>'
     );
@@ -12372,21 +13570,32 @@ html body #app-hd #bs.sp:focus-visible{
      ========================================================================== */
   view.liv = function () {
     const k = kpi(), tpo = id => S.trips.find(t => t.id == id) || {};
-    const list = rows("liv").filter(d => lf == "all" || (lf == "late" ? late(d) : rest(d) > 0));
+    const allLiv = rows("liv");
+    const cAll = allLiv.length;
+    const cOngoing = allLiv.filter(d => rest(d) > 0 && !late(d)).length;
+    const cLate = allLiv.filter(d => late(d)).length;
+    const cPaid = allLiv.filter(d => rest(d) <= 0).length;
+    const list = allLiv.filter(d => {
+      if (lf == "ongoing") return rest(d) > 0 && !late(d);
+      if (lf == "late") return late(d);
+      if (lf == "paid") return rest(d) <= 0;
+      if (lf == "unpaid") return rest(d) > 0;
+      return true;
+    });
 
     const delRows = list.map(d => {
       const tp = tpo(d.trip), o = S.orders.find(x => x.id == d.oid), r = rest(d);
       return (
         '<tr id="d-' + d.id + '" class="' + (hl == "d-" + d.id ? "hr" : "") + '">' +
           '<td>' +
-            '<strong>' + esc(d.client) + '</strong>' +
-            '<div class="saas-meta" style="margin-top:2px">' +
+            '<b class="cb">' + esc(d.client) + '</b>' +
+            '<div class="saas-meta" style="margin-top:4px">' +
               '<span>Facturé <b>' + f(due(d)) + '</b></span><span>·</span>' +
               (r > 0 ? saasSt(late(d) ? "no" : "wa", "Reste " + f(r)) : saasSt("ok", "Payé")) +
             '</div>' +
           '</td>' +
           '<td>' + dfr(d.date) + dtm(d) + '</td>' +
-          '<td><span class="saas-lot">' + esc(o ? lotN(o) : "—") + '</span></td>' +
+          '<td>' + lotBtn(o) + '</td>' +
           '<td>' + (tp.type == "grp" ? saasSt("wa", "Groupe") + " " + gpill(tp, true) : saasSt("nu", "Particulier")) + '</td>' +
           '<td>' + (esc(tp.lieu) || "—") + '</td>' +
           '<td class="n">' + n(d.kg) + ' kg</td>' +
@@ -12400,6 +13609,27 @@ html body #app-hd #bs.sp:focus-visible{
         '</tr>'
       );
     }).join("");
+
+    const qFilters = [
+      ["all", "Tous", cAll],
+      ["ongoing", "En cours", cOngoing],
+      ["late", "En retard", cLate],
+      ["paid", "Payés", cPaid]
+    ];
+    const quickBar =
+      '<div class="saas-liv-qbar" role="region" aria-label="Filtrage rapide des livraisons">' +
+        '<div class="saas-tabs saas-liv-qfilters" role="group" aria-label="Filtrer par statut de paiement">' +
+          qFilters.map(([x, lbl, cnt]) =>
+            '<button type="button" data-lf="' + x + '" aria-pressed="' + (lf == x) + '">' +
+              '<span>' + lbl + '</span>' +
+              '<span class="saas-qf-cnt">' + cnt + '</span>' +
+            '</button>'
+          ).join("") +
+        '</div>' +
+        (lf == "unpaid"
+          ? '<div class="saas-liv-qnote"><span>Filtre actif : Non payées (En cours + En retard)</span><button type="button" class="btn g s" data-lf="all">Tout afficher</button></div>'
+          : '') +
+      '</div>';
 
     const tripRows = [...S.trips].reverse().map(t =>
       '<tr id="t-' + t.id + '">' +
@@ -12428,13 +13658,11 @@ html body #app-hd #bs.sp:focus-visible{
           { label: "Créances en retard", value: f(k.ret), tone: k.ret ? "no" : "ok" },
           { label: "Frais de livraison", value: f(k.fl) }
         ], "c4") +
-        '<div class="saas-tabs" role="tablist">' +
-          [["all", "Toutes"], ["unpaid", "Non payées"], ["late", "En retard"]].map(([x, l]) => '<button type="button" role="tab" data-lf="' + x + '" aria-selected="' + (lf == x) + '">' + l + '</button>').join("") +
-        '</div>' +
         saasSortBar("liv", "Client, lot, date, groupe…") +
+        quickBar +
         (delRows
           ? '<div class="saas-tw"><div class="tw"><table class="lv"><thead><tr><th>Client &amp; paiement</th><th>Date</th><th>Lot</th><th>Type</th><th>Lieu</th><th class="n">Quantité</th><th class="n">Prix / kg</th><th>Échéance</th><th class="ra">Actions</th></tr></thead><tbody>' + delRows + '</tbody></table></div></div>'
-          : saasEmpty('<path d="M2 6h11v10H2z"/><path d="M13 10h5l3 3v3h-8z"/>', "Aucune livraison trouvée", lf == "all" ? "Enregistrez votre première livraison depuis un lot en stock." : "Aucune livraison ne correspond à ce filtre de paiement.", '<button type="button" class="btn" data-a="dnew">+ Nouvelle livraison</button>')) +
+          : saasEmpty('<path d="M2 6h11v10H2z"/><path d="M13 10h5l3 3v3h-8z"/>', "Aucune livraison trouvée", lf == "all" ? "Enregistrez votre première livraison depuis un lot en stock." : "Aucune livraison ne correspond à ce filtre de paiement.", lf == "all" ? '<button type="button" class="btn" data-a="dnew">+ Nouvelle livraison</button>' : '<button type="button" class="btn g" data-lf="all">Afficher toutes les livraisons</button> <button type="button" class="btn" data-a="dnew">+ Nouvelle livraison</button>')) +
         '<div class="saas-tw" style="margin-top:18px"><div class="saas-tw-hd"><h3>Courses et frais de livraison</h3><span class="mut">' + S.trips.length + ' tournée(s)</span></div>' +
           (tripRows
             ? '<div class="tw"><table><thead><tr><th>Date</th><th>Type</th><th>Lieu</th><th>Clients</th><th>Camion &amp; chauffeur</th><th class="n">Coût</th><th></th></tr></thead><tbody>' + tripRows + '</tbody></table></div>'
@@ -12887,12 +14115,12 @@ html body #app-hd #bs.sp:focus-visible{
       const ordRows = L.map(d => {
         const o = S.orders.find(x => x.id == d.oid), r = rest(d);
         const go = r > 0 ? 'data-a="pay" data-i="' + d.id + '"' : 'data-go="liv||d-' + d.id + '"';
-        return '<tr class="lk" role="button" tabindex="0" ' + go + '><td>' + dfr(d.date) + '</td><td><i class="av s" style="background:' + avcol(d.client) + '">' + inis(d.client) + '</i><span class="nm">' + esc(d.client) + '</span></td><td>' + esc(o ? lotN(o) : "") + '</td><td class="n">' + f(due(d)) + '</td><td class="n">' + f(d.paid) + '</td><td class="n re ' + (late(d) ? "no" : "") + '">' + f(r) + '</td><td>' + (r <= 0 ? saasSt("ok", "Payée") : late(d) ? saasSt("no", "En retard") : saasSt("wa", "Non payée")) + '</td><td>' + dfr(d.due) + '</td><td class="ra">' + (r > 0 ? '<button class="btn s pay" data-a="pay" data-i="' + d.id + '">Encaisser</button>' : '') + '</td></tr>';
+        return '<tr class="lk" role="button" tabindex="0" ' + go + '><td>' + dfr(d.date) + '</td><td><i class="av s" style="background:' + avcol(d.client) + '">' + inis(d.client) + '</i><span class="nm">' + esc(d.client) + '</span></td><td>' + lotBtn(o) + '</td><td class="n">' + f(due(d)) + '</td><td class="n">' + f(d.paid) + '</td><td class="n re ' + (late(d) ? "no" : "") + '">' + f(r) + '</td><td>' + (r <= 0 ? saasSt("ok", "Payée") : late(d) ? saasSt("no", "En retard") : saasSt("wa", "Non payée")) + '</td><td>' + dfr(d.due) + '</td><td class="ra">' + (r > 0 ? '<button class="btn s pay" data-a="pay" data-i="' + d.id + '">Encaisser</button>' : '') + '</td></tr>';
       }).join("");
       tabBody = '<div class="saas-tw"><div class="saas-tw-hd"><h3>Commandes clients</h3><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div class="seg" style="margin:0">' + [["all", "Toutes"], ["paid", "Payées"], ["unpaid", "Non payées"]].map(([x, l]) => '<button data-ff="' + x + '" aria-selected="' + (ff == x) + '">' + l + '</button>').join("") + '</div>' + tabCsvBtn + '</div></div><div class="tw"><table><thead><tr><th>Date</th><th>Client</th><th>Lot</th><th class="n">Montant</th><th class="n">Encaissé</th><th class="n">Reste</th><th>Statut</th><th>Échéance</th><th></th></tr></thead><tbody>' + (ordRows || '<tr><td colspan="9" class="mut">Aucune commande dans ce filtre.</td></tr>') + '</tbody></table></div></div>';
     } else {
       const P = [...new Set(S.orders.map(o => String(o.product || "").trim()).filter(Boolean))];
-      const supRows = S.orders.map(o => '<tr><td><span class="saas-lot">' + esc(lotN(o)) + '</span></td><td>' + esc(o.supplier) + '</td><td class="n">' + f(o.kg * o.price) + '</td><td class="n">' + f(o.adv) + '</td><td class="n">' + f(Math.max(0, o.kg * o.price - o.adv)) + '</td><td class="ra">' + (payTot(o) > 0 ? '<button class="btn g s" data-a="spay" data-i="' + o.id + '">Payer le reste</button>' : saasSt("ok", "Soldé")) + '</td></tr>').join("");
+      const supRows = S.orders.map(o => '<tr><td>' + lotBtn(o) + '</td><td>' + esc(o.supplier) + '</td><td class="n">' + f(o.kg * o.price) + '</td><td class="n">' + f(o.adv) + '</td><td class="n">' + f(Math.max(0, o.kg * o.price - o.adv)) + '</td><td class="ra">' + (payTot(o) > 0 ? '<button class="btn g s" data-a="spay" data-i="' + o.id + '">Payer le reste</button>' : saasSt("ok", "Soldé")) + '</td></tr>').join("");
       tabBody = '<div class="saas-tw"><div class="saas-tw-hd"><h3>Achats fournisseurs &amp; prestataires</h3><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="mut">' + S.orders.length + ' lot(s)</span>' + tabCsvBtn + '</div></div><div class="tw"><table><thead><tr><th>Lot</th><th>Fournisseur</th><th class="n">' + (P.length == 1 ? achT({ product: P[0] }) : "Achat") + '</th><th class="n">Payé</th><th class="n">Reste sur achat</th><th></th></tr></thead><tbody>' + (supRows || '<tr><td colspan="6" class="mut">Aucune commande.</td></tr>') + '</tbody></table></div></div>';
     }
 
@@ -12927,24 +14155,209 @@ html body #app-hd #bs.sp:focus-visible{
     );
   };
 
+  let trePreviewOpen = false;
+  let anaPreviewOpen = false;
+
+  function anaTreBuildPrintSheet(mode) {
+    const isTre = mode === "tre";
+    const sheetId = isTre ? "tre-print-sheet" : "ana-print-sheet";
+    const previewOpen = isTre ? trePreviewOpen : anaPreviewOpen;
+    const k = kpi();
+    const co = typeof qdCo === "function" ? qdCo() : { n: "JC-GS SARL" };
+    const sim = treS();
+    const T = treso(sim);
+    const hasSim = !!(sim.d || sim.p || sim.f);
+
+    const pMap = new Map();
+    let totKg = 0, totCa = 0, totCg = 0, totFl = 0, totEnc = 0, totCre = 0, totNb = 0;
+    S.deliv.forEach(d => {
+      const o = S.orders.find(x => x.id == d.oid);
+      const kg = +d.kg || 0;
+      const ca = due(d);
+      const cg = o ? kg * cpk(o) : 0;
+      const fl = dfee(d);
+      const enc = +d.paid || 0;
+      const cre = rest(d);
+      totKg += kg; totCa += ca; totCg += cg; totFl += fl; totEnc += enc; totCre += cre; totNb += 1;
+
+      const pNm = o ? (String(o.product || "").trim() || "Sans produit") : "Produit non lié";
+      const pKey = gfNm(pNm);
+      const row = pMap.get(pKey) || { name: pNm, nb: 0, kg: 0, ca: 0, cg: 0, fl: 0, enc: 0, cre: 0 };
+      row.nb += 1; row.kg += kg; row.ca += ca; row.cg += cg; row.fl += fl; row.enc += enc; row.cre += cre;
+      pMap.set(pKey, row);
+    });
+
+    const prods = [...pMap.values()].map(r => {
+      const mb = r.ca - r.cg;
+      const bn = mb - r.fl;
+      const avgPx = r.kg > 0 ? r.ca / r.kg : 0;
+      const tn = r.ca > 0 ? bn / r.ca : 0;
+      return Object.assign(r, { mb, bn, avgPx, tn });
+    }).sort((a, b) => b.bn - a.bn || b.ca - a.ca);
+
+    const totMb = totCa - totCg;
+    const totBn = totMb - totFl;
+    const totAvgPx = totKg > 0 ? totCa / totKg : 0;
+    const totTn = totCa > 0 ? totBn / totCa : 0;
+
+    const ptb = (h, rows, totRow) =>
+      '<table class="rp-pr-tb"><thead><tr>' +
+      h.map((x, i) => '<th' + (i ? ' class="n"' : '') + '>' + esc(x) + '</th>').join("") +
+      '</tr></thead><tbody>' +
+      (rows.length
+        ? rows.map(r => '<tr>' + r.map((v, i) => '<td' + (i ? ' class="n"' : '') + '>' + v + '</td>').join("") + '</tr>').join("") +
+          (totRow ? '<tr class="rp-pr-tr-tot">' + totRow.map((v, i) => '<td' + (i ? ' class="n"' : '') + '>' + v + '</td>').join("") + '</tr>' : '')
+        : '<tr><td colspan="' + h.length + '">Aucune donnée enregistrée sur cette période.</td></tr>') +
+      '</tbody></table>';
+
+    const salesRows = prods.map(p => [
+      esc(p.name),
+      n(p.nb),
+      n(p.kg) + ' kg',
+      p.avgPx > 0 ? n(Math.round(p.avgPx)) + ' Ar/kg' : '—',
+      f(p.ca),
+      f(p.enc),
+      p.cre > 0 ? '<span class="rp-pr-neg">' + f(p.cre) + '</span>' : 'Soldé'
+    ]);
+    const salesTot = prods.length ? [
+      'Total ventes',
+      n(totNb),
+      n(totKg) + ' kg',
+      totAvgPx > 0 ? n(Math.round(totAvgPx)) + ' Ar/kg' : '—',
+      f(totCa),
+      f(totEnc),
+      totCre > 0 ? '<span class="rp-pr-neg">' + f(totCre) + '</span>' : f(0)
+    ] : null;
+
+    const marginRows = prods.map(p => [
+      esc(p.name),
+      n(p.kg) + ' kg',
+      f(p.ca),
+      f(p.cg),
+      '<span class="' + (p.mb < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(p.mb) + '</span>',
+      f(p.fl),
+      '<span class="' + (p.bn < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(p.bn) + '</span>',
+      p.ca > 0 ? '<span class="' + (p.tn < 0 ? 'rp-pr-neg' : '') + '">' + pc(p.tn) + '</span>' : '—'
+    ]);
+    const marginTot = prods.length ? [
+      'Total marges',
+      n(totKg) + ' kg',
+      f(totCa),
+      f(totCg),
+      '<span class="' + (totMb < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(totMb) + '</span>',
+      f(totFl),
+      '<span class="' + (totBn < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(totBn) + '</span>',
+      totCa > 0 ? pc(totTn) : '—'
+    ] : null;
+
+    const treRows = T.M.map(x => {
+      const netVar = x.i - x.o;
+      const stTxt = x.b < 0
+        ? '<span class="rp-pr-neg">Critique (déficit)</span>'
+        : x.s
+          ? 'Soudure'
+          : '<span class="rp-pr-pos">Positif</span>';
+      return [
+        esc(mlab(x)),
+        f(x.i),
+        f(x.o),
+        '<span class="' + (netVar < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + (netVar >= 0 ? '+' : '') + f(netVar) + '</span>',
+        '<span class="' + (x.b < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(x.b) + '</span>',
+        stTxt
+      ];
+    });
+    const finBal = T.M.length ? T.M[T.M.length - 1].b : T.open;
+    const negCount = T.M.filter(x => x.b < 0).length;
+    const treTot = T.M.length ? [
+      'Horizon 12 mois',
+      f(T.ti),
+      f(T.to),
+      '<span class="' + ((T.ti - T.to) < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + ((T.ti - T.to) >= 0 ? '+' : '') + f(T.ti - T.to) + '</span>',
+      '<span class="' + (finBal < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(finBal) + '</span>',
+      T.bfr > 0 ? '<span class="rp-pr-neg">BFR max : ' + f(T.bfr) + '</span>' : '<span class="rp-pr-pos">Équilibré</span>'
+    ] : null;
+
+    const simNote = hasSim
+      ? 'Simulation active : retard clients +' + sim.d + ' mois · prix paddy ' + (sim.p > 0 ? '+' : '') + sim.p + ' % · charges fixes ' + (sim.f > 0 ? '+' : '') + sim.f + ' %.'
+      : 'Hypothèses standard : créances à l’échéance, achats à solder et charges fixes mensuelles (' + f(S.hs.fix || 0) + '/mois).';
+
+    return (
+      '<section id="' + sheetId + '" class="saas-rp-print' + (previewOpen ? ' is-preview' : '') + '" aria-label="Rapport imprimable">' +
+        '<div class="rp-pr-hd">' +
+          '<div>' +
+            (co.logo ? '<img src="' + co.logo + '" alt="">' : '') +
+            '<div><strong>' + esc(co.n || "JC-GS SARL") + '</strong></div>' +
+            ((co.a || co.t) ? '<div>' + esc(co.a || "") + (co.a && co.t ? " · " : "") + esc(co.t || "") + '</div>' : '') +
+            ((co.nif || co.stat) ? '<div>' + [co.nif && "NIF : " + esc(co.nif), co.stat && "STAT : " + esc(co.stat)].filter(Boolean).join(" · ") + '</div>' : '') +
+          '</div>' +
+          '<div style="text-align:right">' +
+            '<h1>' + (isTre ? 'Rapport Trésorerie &amp; Marges' : 'Rapport Analyses, Ventes &amp; Trésorerie') + '</h1>' +
+            '<div style="font-size:8.8pt;color:#475569">Édité le ' + dfr(TODAY) + ' · Format A4' + (gfOn() ? ' · Filtre actif' : '') + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="rp-pr-kpis">' +
+          '<div class="rp-pr-kpi"><small>Chiffre d’affaires global</small><b>' + f(totCa) + '</b><span>' + n(totKg) + ' kg · ' + n(totNb) + ' livraison(s)</span></div>' +
+          '<div class="rp-pr-kpi"><small>Marge nette globale</small><b class="' + (totBn < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(totBn) + '</b><span>Taux net : ' + (totCa > 0 ? pc(totTn) : '—') + ' · Frais livr. ' + f(totFl) + '</span></div>' +
+          '<div class="rp-pr-kpi"><small>Trésorerie actuelle estimée</small><b class="' + (k.tre < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(k.tre) + '</b><span>Ouverture projection : ' + f(T.open) + '</span></div>' +
+          '<div class="rp-pr-kpi"><small>Solde projeté à 12 mois</small><b class="' + (finBal < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(finBal) + '</b><span class="' + (negCount ? 'rp-pr-neg' : '') + '">' + (negCount ? negCount + ' mois en déficit · BFR ' + f(T.bfr) : 'Aucun déficit projeté') + '</span></div>' +
+        '</div>' +
+
+        '<div class="rp-pr-sec">' +
+          '<h3>1. Tableau récapitulatif des ventes</h3>' +
+          '<p class="rp-pr-subnote">Volumes livrés, prix moyens de vente, chiffre d’affaires facturé et état des encaissements par produit.</p>' +
+          ptb(["Produit", "Livraisons", "Quantité vendue", "Prix moyen", "Chiffre d’affaires", "Encaissé", "Reste"], salesRows, salesTot) +
+        '</div>' +
+
+        '<div class="rp-pr-sec">' +
+          '<h3>2. Marges nettes par produit</h3>' +
+          '<p class="rp-pr-subnote">Marge nette calculée après déduction du coût de revient (CMV) et des frais de livraison imputés à chaque produit.</p>' +
+          ptb(["Produit", "Qté vendue", "CA", "Coût de revient", "Marge brute", "Frais livr.", "Marge nette", "Taux net"], marginRows, marginTot) +
+        '</div>' +
+
+        '<div class="rp-pr-sec">' +
+          '<h3>3. Trésorerie projetée sur 12 mois</h3>' +
+          '<p class="rp-pr-subnote">' + esc(simNote) + (T.bfr > 0 ? ' Besoin maximal identifié : ' + f(T.bfr) + ' (' + esc(T.mk) + ').' : '') + '</p>' +
+          ptb(["Mois", "Entrées prévues", "Sorties prévues", "Variation nette", "Solde cumulé", "Situation"], treRows, treTot) +
+        '</div>' +
+
+        '<div class="rp-pr-ft"><span>' + esc(co.m || (co.n || "Gestion Gros Grains & Épices") + " — Export analytique & trésorerie") + '</span><span>Généré le ' + dfr(TODAY) + '</span></div>' +
+      '</section>'
+    );
+  }
+
+  window.__refreshTrePdfSheet = function () {
+    const sheet = document.getElementById("tre-print-sheet");
+    if (sheet) sheet.outerHTML = anaTreBuildPrintSheet("tre");
+  };
+
   viewTre = function () {
     const s = treS(), sl = (k, l, mi, ma, st, fmt) => '<label class="tvs"><span>' + l + '<b>' + fmt(s[k]) + '</b></span><input type="range" data-sk="' + k + '" min="' + mi + '" max="' + ma + '" step="' + st + '" value="' + s[k] + '"></label>';
     const pc_ = v => (v > 0 ? "+" : "") + v + " %";
     if (typeof treCU === "function") setTimeout(treCU, 0);
     return (
       '<div class="saas-page tv">' +
-        saasHeader({
-          group: "Trésorerie & Finances",
-          title: "Gestion de trésorerie (12 mois)",
-          subtitle: "Projection de cash incluant créances à l’échéance, achats à solder, charges fixes et période de soudure (nov.–mars)."
-        }) +
-        '<section class="saas-sim-bar" id="tre-ctl">' +
-          sl("d", "Retard paiement clients", 0, 3, 1, v => v + " mois") +
-          sl("p", "Prix d’achat du paddy", -20, 30, 5, pc_) +
-          sl("f", "Charges fixes", -30, 30, 5, pc_) +
-          '<button type="button" class="btn g" id="tre-rs">Réinitialiser</button>' +
-        '</section>' +
-        '<div id="tre-out">' + trePaint() + '</div>' +
+        '<div class="saas-rp-screen">' +
+          saasHeader({
+            group: "Trésorerie & Finances",
+            title: "Gestion de trésorerie (12 mois)",
+            subtitle: "Projection de cash incluant créances à l’échéance, achats à solder, charges fixes et période de soudure (nov.–mars).",
+            actions:
+              '<button type="button" class="btn g" data-treprev="1" aria-pressed="' + trePreviewOpen + '">' + (trePreviewOpen ? "Masquer l’aperçu A4" : "Aperçu A4") + '</button>' +
+              '<button type="button" class="btn" id="tre-export-pdf" data-trepdf="1">' +
+                '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>' +
+                'Exporter en PDF' +
+              '</button>'
+          }) +
+          '<section class="saas-sim-bar" id="tre-ctl">' +
+            sl("d", "Retard paiement clients", 0, 3, 1, v => v + " mois") +
+            sl("p", "Prix d’achat du paddy", -20, 30, 5, pc_) +
+            sl("f", "Charges fixes", -30, 30, 5, pc_) +
+            '<button type="button" class="btn g" id="tre-rs">Réinitialiser</button>' +
+          '</section>' +
+          '<div id="tre-out">' + trePaint() + '</div>' +
+        '</div>' +
+        anaTreBuildPrintSheet("tre") +
       '</div>'
     );
   };
@@ -13170,37 +14583,46 @@ html body #app-hd #bs.sp:focus-visible{
     setTimeout(() => { runGwCU(); mountAnaCatPie(); mountAnaMarginLine(); }, 0);
     return (
       '<div class="saas-page tv">' +
-        saasHeader({
-          group: "Analyse & Saisons",
-          title: "Analyse, marges et croissance",
-          subtitle: "Croissance mensuelle, évolution de la marge brute par produit, répartition Grains vs Épices et prévisions."
-        }) +
-        '<div id="gw-out" class="tv">' + gwPaint() + '</div>' +
-        '<section class="card">' +
-          '<div class="ana-line-hd">' +
-            '<div><h3 style="margin:0 0 2px">Évolution mensuelle de la marge brute</h3><p class="mut" id="ana-margin-sub" style="margin:0">Tendances de rentabilité par produit sélectionné</p></div>' +
-            '<div class="ana-line-ctl">' +
-              '<label>Produit<select id="ana-margin-prod" aria-label="Sélectionner un produit pour le graphique de marge brute">' +
-                prods.map(p => '<option value="' + esc(p) + '"' + (gfNm(curMarginSel) === gfNm(p) ? ' selected' : '') + '>' + esc(p) + '</option>').join("") +
-                '<option value="__all__"' + (curMarginSel === "__all__" ? ' selected' : '') + '>Tous les produits (cumul)</option>' +
-                (prods.length > 1 ? '<option value="__compare__"' + (curMarginSel === "__compare__" ? ' selected' : '') + '>Comparer les produits</option>' : '') +
-              '</select></label>' +
+        '<div class="saas-rp-screen">' +
+          saasHeader({
+            group: "Analyse & Saisons",
+            title: "Analyse, marges et croissance",
+            subtitle: "Croissance mensuelle, évolution de la marge brute par produit, répartition Grains vs Épices et prévisions.",
+            actions:
+              '<button type="button" class="btn g" data-anaprev="1" aria-pressed="' + anaPreviewOpen + '">' + (anaPreviewOpen ? "Masquer l’aperçu A4" : "Aperçu A4") + '</button>' +
+              '<button type="button" class="btn" id="ana-export-pdf" data-anapdf="1">' +
+                '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>' +
+                'Exporter en PDF' +
+              '</button>'
+          }) +
+          '<div id="gw-out" class="tv">' + gwPaint() + '</div>' +
+          '<section class="card">' +
+            '<div class="ana-line-hd">' +
+              '<div><h3 style="margin:0 0 2px">Évolution mensuelle de la marge brute</h3><p class="mut" id="ana-margin-sub" style="margin:0">Tendances de rentabilité par produit sélectionné</p></div>' +
+              '<div class="ana-line-ctl">' +
+                '<label>Produit<select id="ana-margin-prod" aria-label="Sélectionner un produit pour le graphique de marge brute">' +
+                  prods.map(p => '<option value="' + esc(p) + '"' + (gfNm(curMarginSel) === gfNm(p) ? ' selected' : '') + '>' + esc(p) + '</option>').join("") +
+                  '<option value="__all__"' + (curMarginSel === "__all__" ? ' selected' : '') + '>Tous les produits (cumul)</option>' +
+                  (prods.length > 1 ? '<option value="__compare__"' + (curMarginSel === "__compare__" ? ' selected' : '') + '>Comparer les produits</option>' : '') +
+                '</select></label>' +
+              '</div>' +
             '</div>' +
+            '<div id="ana-margin-line"></div>' +
+          '</section>' +
+          '<section class="card">' +
+            '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">' +
+              '<div><h3 style="margin:0 0 2px">Répartition des ventes par catégorie (Grains vs Épices)</h3><p class="mut" style="margin:0">Graphique interactif D3 basé sur vos livraisons enregistrées</p></div>' +
+            '</div>' +
+            '<div id="ana-cat-pie"></div>' +
+          '</section>' +
+          '<p class="tva">' + ins + '</p>' +
+          '<div class="saas-2col">' +
+            '<section class="card"><h3 style="margin:0 0 10px">Marge par client</h3>' + tb(D.C, "c", "Client") + '</section>' +
+            '<section class="card"><h3 style="margin:0 0 10px">Marge par produit</h3>' + tb(D.P, "p", "Produit") + '</section>' +
           '</div>' +
-          '<div id="ana-margin-line"></div>' +
-        '</section>' +
-        '<section class="card">' +
-          '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">' +
-            '<div><h3 style="margin:0 0 2px">Répartition des ventes par catégorie (Grains vs Épices)</h3><p class="mut" style="margin:0">Graphique interactif D3 basé sur vos livraisons enregistrées</p></div>' +
-          '</div>' +
-          '<div id="ana-cat-pie"></div>' +
-        '</section>' +
-        '<p class="tva">' + ins + '</p>' +
-        '<div class="saas-2col">' +
-          '<section class="card"><h3 style="margin:0 0 10px">Marge par client</h3>' + tb(D.C, "c", "Client") + '</section>' +
-          '<section class="card"><h3 style="margin:0 0 10px">Marge par produit</h3>' + tb(D.P, "p", "Produit") + '</section>' +
+          '<section class="card"><h3>Prévision des ventes à 3 mois (barres hachurées : prévision)</h3>' + fc + '</section>' +
         '</div>' +
-        '<section class="card"><h3>Prévision des ventes à 3 mois (barres hachurées : prévision)</h3>' + fc + '</section>' +
+        anaTreBuildPrintSheet("ana") +
       '</div>'
     );
   };
@@ -13240,63 +14662,149 @@ html body #app-hd #bs.sp:focus-visible{
     );
   };
 
+  let rpPreviewOpen = false;
+
   function rpBuildPrintSheet(ym) {
-    const R = rpMonth(ym), co = qdCo(), T = treso().M.slice(0, 3), al = alerts().filter(a => a[0] != "ok");
-    const ptb = (h, rows) =>
+    const R = rpMonth(ym), syn = finMonthSynthesis(ym), mData = syn.monthly, k = kpi(), co = qdCo();
+    const trFull = treso(), T = trFull.M.slice(0, 6), al = alerts().filter(a => a[0] != "ok");
+    const ptb = (h, rows, totRow) =>
       '<table class="rp-pr-tb"><thead><tr>' +
       h.map((x, i) => '<th' + (i ? ' class="n"' : '') + '>' + esc(x) + '</th>').join("") +
       '</tr></thead><tbody>' +
-      (rows.map(r => '<tr>' + r.map((v, i) => '<td' + (i ? ' class="n"' : '') + '>' + v + '</td>').join("") + '</tr>').join("") || '<tr><td colspan="' + h.length + '">Aucune donnée.</td></tr>') +
+      (rows.length
+        ? rows.map(r => '<tr>' + r.map((v, i) => '<td' + (i ? ' class="n"' : '') + '>' + v + '</td>').join("") + '</tr>').join("") +
+          (totRow ? '<tr class="rp-pr-tr-tot">' + totRow.map((v, i) => '<td' + (i ? ' class="n"' : '') + '>' + v + '</td>').join("") + '</tr>' : '')
+        : '<tr><td colspan="' + h.length + '">Aucune donnée enregistrée sur cette période.</td></tr>') +
       '</tbody></table>';
 
+    const prodRows = mData.prods.map(p => [
+      esc(p.name),
+      n(p.kg) + ' kg',
+      f(p.ca),
+      f(p.cg),
+      f(p.fl),
+      '<span class="' + (p.mb < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(p.mb) + '</span>',
+      p.ca > 0 ? pc(p.tm) : '—',
+      '<span class="' + (p.bn < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(p.bn) + '</span>'
+    ]);
+    const prodTot = mData.prods.length ? [
+      'Total ventes',
+      n(mData.kg) + ' kg',
+      f(mData.ca),
+      f(mData.cg),
+      f(mData.fl),
+      '<span class="' + (mData.mb < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(mData.mb) + '</span>',
+      mData.ca > 0 ? pc(mData.tm) : '—',
+      '<span class="' + (mData.bn < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(mData.bn) + '</span>'
+    ] : null;
+
+    const cliRows = mData.clients.map(c => [
+      esc(c.name) + ' (' + c.nb + ')',
+      n(c.kg) + ' kg',
+      f(c.ca),
+      '<span class="' + (c.mb < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(c.mb) + '</span>',
+      c.ca > 0 ? pc(c.tm) : '—',
+      c.cre > 0 ? '<span class="rp-pr-neg">' + f(c.cre) + '</span>' : 'Soldé'
+    ]);
+    const cliTot = mData.clients.length ? [
+      'Total',
+      n(mData.kg) + ' kg',
+      f(mData.ca),
+      '<span class="' + (mData.mb < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(mData.mb) + '</span>',
+      mData.ca > 0 ? pc(mData.tm) : '—',
+      mData.cre > 0 ? '<span class="rp-pr-neg">' + f(mData.cre) + '</span>' : f(0)
+    ] : null;
+
+    const treRows = T.map(x => {
+      const netVar = x.i - x.o;
+      const stBadge = x.b < 0
+        ? '<span class="rp-pr-badge no">Critique</span>'
+        : x.s
+          ? '<span class="rp-pr-badge wa">Soudure</span>'
+          : '<span class="rp-pr-badge ok">Positif</span>';
+      return [
+        esc(mlab(x)),
+        f(x.i),
+        f(x.o),
+        '<span class="' + (netVar < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + (netVar >= 0 ? '+' : '') + f(netVar) + '</span>',
+        '<span class="' + (x.b < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(x.b) + '</span>',
+        stBadge
+      ];
+    });
+    const tre6In = T.reduce((a, x) => a + x.i, 0);
+    const tre6Out = T.reduce((a, x) => a + x.o, 0);
+    const tre6End = T.length ? T[T.length - 1].b : trFull.open;
+    const negCount = trFull.M.filter(x => x.b < 0).length;
+    const treTot = T.length ? [
+      'Horizon 6 mois',
+      f(tre6In),
+      f(tre6Out),
+      '<span class="' + ((tre6In - tre6Out) < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + ((tre6In - tre6Out) >= 0 ? '+' : '') + f(tre6In - tre6Out) + '</span>',
+      '<span class="' + (tre6End < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(tre6End) + '</span>',
+      trFull.bfr > 0 ? '<span class="rp-pr-neg">BFR : ' + f(trFull.bfr) + '</span>' : '<span class="rp-pr-pos">Équilibré</span>'
+    ] : null;
+
     return (
-      '<section id="rp-print-sheet" class="saas-rp-print" aria-label="Rapport mensuel imprimable">' +
+      '<section id="rp-print-sheet" class="saas-rp-print' + (rpPreviewOpen ? ' is-preview' : '') + '" aria-label="Rapport mensuel imprimable">' +
         '<div class="rp-pr-hd">' +
           '<div>' +
             (co.logo ? '<img src="' + co.logo + '" alt="">' : '') +
-            '<div><strong>' + esc(co.n || "JC-GS") + '</strong></div>' +
-            '<div>' + esc(co.a || "") + (co.a && co.t ? " · " : "") + esc(co.t || "") + '</div>' +
+            '<div><strong>' + esc(co.n || "JC-GS SARL") + '</strong></div>' +
+            ((co.a || co.t) ? '<div>' + esc(co.a || "") + (co.a && co.t ? " · " : "") + esc(co.t || "") + '</div>' : '') +
             ((co.nif || co.stat) ? '<div>' + [co.nif && "NIF : " + esc(co.nif), co.stat && "STAT : " + esc(co.stat)].filter(Boolean).join(" · ") + '</div>' : '') +
           '</div>' +
           '<div style="text-align:right">' +
             '<h1>Rapport mensuel — ' + esc(rpLbl(ym)) + '</h1>' +
-            '<div>Édité le ' + dfr(TODAY) + '</div>' +
+            '<div>Édité le ' + dfr(TODAY) + (gfOn() ? ' · Filtre actif' : '') + '</div>' +
+            '<span class="rp-pr-ref">RPT-' + esc(ym) + ' · Format A4</span>' +
           '</div>' +
         '</div>' +
         '<div class="rp-pr-kpis">' +
-          '<div class="rp-pr-kpi"><small>Ventes du mois</small><b>' + n(R.kg) + ' kg</b><span>' + f(R.ca) + '</span></div>' +
-          '<div class="rp-pr-kpi"><small>Marge brute</small><b>' + f(R.mg) + '</b><span>' + (R.tm ? pc(R.tm) : "—") + '</span></div>' +
-          '<div class="rp-pr-kpi"><small>Achats du mois</small><b>' + n(R.pkg) + ' kg</b><span>' + f(R.pk) + '</span></div>' +
-          '<div class="rp-pr-kpi"><small>Créances ouvertes</small><b>' + f(R.cre) + '</b><span class="' + (R.lt ? "rp-pr-neg" : "") + '">Dont en retard : ' + f(R.lt) + '</span></div>' +
+          '<div class="rp-pr-kpi"><small>Ventes du mois</small><b>' + f(mData.ca) + '</b><span>' + n(mData.kg) + ' kg · ' + syn.delivM.length + ' livraison(s)</span></div>' +
+          '<div class="rp-pr-kpi"><small>Marge brute &amp; nette</small><b class="' + (mData.mb < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(mData.mb) + '</b><span>Taux ' + (mData.ca > 0 ? pc(mData.tm) : "—") + ' · Net ' + f(mData.bn) + '</span></div>' +
+          '<div class="rp-pr-kpi"><small>Achats engagés ce mois</small><b>' + f(R.pk) + '</b><span>' + n(R.pkg) + ' kg · ' + R.O.length + ' lot(s)</span></div>' +
+          '<div class="rp-pr-kpi"><small>Trésorerie &amp; créances</small><b class="' + (k.tre < 0 ? 'rp-pr-neg' : 'rp-pr-pos') + '">' + f(k.tre) + '</b><span class="' + (R.lt ? "rp-pr-neg" : "") + '">Créances : ' + f(R.cre) + (R.lt ? ' (retard ' + f(R.lt) + ')' : '') + '</span></div>' +
         '</div>' +
-        '<div class="rp-pr-sec"><h3>Ventes par client</h3>' + ptb(["Client", "Kg", "Chiffre d’affaires", "Marge"], R.cl.map(c => [esc(c.k), n(c.kg), f(c.ca), f(c.mg)])) + '</div>' +
-        '<div class="rp-pr-sec"><h3>Achats du mois</h3>' + ptb(["Lot · fournisseur", "Kg", "Prix (Ar/kg)", "Total"], R.O.map(o => [esc(lotN(o)) + " · " + esc(o.supplier), n(o.kg), n(o.price), f(o.kg * o.price)])) + '</div>' +
-        (R.lateL.length ? '<div class="rp-pr-sec"><h3>Créances en retard</h3>' + ptb(["Client", "Reste à encaisser", "Retard (jours)"], R.lateL.map(d => [esc(d.client), f(rest(d)), String(-dd(d.due))])) + '</div>' : '') +
-        '<div class="rp-pr-sec"><h3>Trésorerie projetée (3 mois)</h3>' + ptb(["Mois", "Entrées", "Sorties", "Solde cumulé"], T.map(x => [esc(mlab(x)), f(x.i), f(x.o), x.b < 0 ? '<span class="rp-pr-neg">' + f(x.b) + '</span>' : f(x.b)])) + '</div>' +
-        '<div class="rp-pr-sec"><h3>Alertes en cours</h3><ul>' + (al.map(a => '<li>' + esc(a[1]) + '</li>').join("") || '<li>Aucune alerte critique.</li>') + '</ul></div>' +
-        (co.m ? '<div class="rp-pr-ft">' + esc(co.m) + '</div>' : '') +
+        '<div class="rp-pr-sec">' +
+          '<h3>Résumé des ventes et marges par produit</h3>' +
+          '<p class="rp-pr-subnote">Ventilation du chiffre d’affaires, coût de revient, frais de livraison et bénéfice net sur ' + esc(rpLbl(ym)) + '.</p>' +
+          ptb(["Produit", "Qté", "Chiffre d’affaires", "Coût de revient", "Frais livr.", "Marge brute", "Taux", "Bénéfice net"], prodRows, prodTot) +
+        '</div>' +
+        '<div class="rp-pr-sec">' +
+          '<h3>Ventes et marges par client</h3>' +
+          ptb(["Client", "Qté", "Chiffre d’affaires", "Marge brute", "Taux", "Reste"], cliRows, cliTot) +
+        '</div>' +
+        '<div class="rp-pr-sec">' +
+          '<h3>Trésorerie projetée (6 prochains mois)</h3>' +
+          '<p class="rp-pr-subnote">Solde d’ouverture estimé : ' + f(trFull.open) + ' · ' + (negCount ? negCount + ' mois en déficit projeté sur 12 mois (BFR max : ' + f(trFull.bfr) + ' sur ' + esc(trFull.mk) + ').' : 'Solde cumulé positif sur les 12 prochains mois.') + '</p>' +
+          ptb(["Mois", "Entrées", "Sorties", "Variation", "Solde cumulé", "Statut"], treRows, treTot) +
+        '</div>' +
+        '<div class="rp-pr-sec"><h3>Achats du mois</h3>' + ptb(["Lot · fournisseur", "Produit", "Kg", "Prix (Ar/kg)", "Total"], R.O.map(o => [esc(lotN(o)) + " · " + esc(o.supplier), esc(o.product), n(o.kg) + " kg", n(o.price), f(o.kg * o.price)])) + '</div>' +
+        (R.lateL.length ? '<div class="rp-pr-sec"><h3>Créances en retard</h3>' + ptb(["Client", "Reste à encaisser", "Retard (jours)"], R.lateL.map(d => [esc(d.client), '<span class="rp-pr-neg">' + f(rest(d)) + '</span>', String(-dd(d.due))])) + '</div>' : '') +
+        '<div class="rp-pr-sec"><h3>Points de vigilance &amp; alertes</h3><ul class="rp-pr-al">' + (al.map(a => '<li>' + esc(a[1]) + '</li>').join("") || '<li>Aucune alerte critique signalée.</li>') + '</ul></div>' +
+        '<div class="rp-pr-ft"><span>' + esc(co.m || (co.n || "Gestion Gros Grains & Épices") + " — Rapport de gestion mensuel") + '</span><span>Document généré le ' + dfr(TODAY) + '</span></div>' +
       '</section>'
     );
   }
 
   rpPaint = function () {
-    const L = rpData(), ym = rpS().m, R = rpMonth(ym);
+    const L = rpData(), ym = rpS().m, R = rpMonth(ym), syn = finMonthSynthesis(ym).monthly, trFull = treso();
     return (
       '<div class="saas-rp-screen">' +
         '<section class="card">' +
           '<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">' +
-            '<div><h3 style="margin:0 0 4px">Rapport mensuel imprimable (PDF)</h3><p class="mut" style="margin:0">Synthèse A4 des ventes, marges, achats, créances et projection de trésorerie.</p></div>' +
+            '<div><h3 style="margin:0 0 4px">Rapport mensuel imprimable (PDF)</h3><p class="mut" style="margin:0">Mise en page A4 stylisée incluant le résumé des ventes, les marges brutes/nettes et la trésorerie projetée.</p></div>' +
             '<div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">' +
               '<label style="margin:0">Mois<input type="month" id="rp-m" value="' + esc(ym) + '" max="' + TODAY.slice(0, 7) + '"></label>' +
-              '<button type="button" class="btn g" data-rp="rep">Aperçu nouvel onglet</button>' +
-              '<button type="button" class="btn" data-rp="winprint">Imprimer / PDF</button>' +
+              '<button type="button" class="btn g" data-rp="preview" aria-pressed="' + rpPreviewOpen + '">' + (rpPreviewOpen ? "Masquer l’aperçu A4" : "Aperçu A4") + '</button>' +
+              '<button type="button" class="btn" data-rp="winprint">Exporter en PDF</button>' +
             '</div>' +
           '</div>' +
           saasKpis([
-            { label: "Ventes du mois", value: n(R.kg) + " kg", go: "liv||" },
-            { label: "Chiffre d’affaires", value: f(R.ca), go: "fin||" },
-            { label: "Marge brute", value: f(R.mg), tone: R.mg < 0 ? "no" : "ok", go: "ana||" },
-            { label: "Achats du mois", value: f(R.pk), go: "ord||" }
+            { label: "Ventes du mois", value: n(R.kg) + " kg", sub: f(R.ca), go: "liv||" },
+            { label: "Marge brute / nette", value: f(syn.mb), sub: "Bénéfice net : " + f(syn.bn), tone: syn.mb < 0 ? "no" : "ok", go: "ana||" },
+            { label: "Achats du mois", value: f(R.pk), sub: n(R.pkg) + " kg", go: "ord||" },
+            { label: "Trésorerie projetée", value: f(trFull.M[0] ? trFull.M[0].b : trFull.open), sub: trFull.bfr > 0 ? "BFR critique : " + f(trFull.bfr) : "Solde positif sur 12 mois", tone: trFull.bfr > 0 ? "wa" : "ok", go: "fin|tre|" }
           ], "c4") +
         '</section>' +
         '<section class="card">' +
@@ -13416,11 +14924,84 @@ html body #app-hd #bs.sp:focus-visible{
       window.saasToast("Instantané local enregistré.", "ok");
     }
 
+    const rpPrevBtn = e.target.closest && e.target.closest('[data-rp="preview"]');
+    if (rpPrevBtn) {
+      rpPreviewOpen = !rpPreviewOpen;
+      rpRef();
+      if (rpPreviewOpen) {
+        const sheet = document.getElementById("rp-print-sheet");
+        if (sheet) sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+
     const rpPrintBtn = e.target.closest && e.target.closest('[data-rp="winprint"]');
     if (rpPrintBtn) {
+      const ym = rpS().m;
       const sheet = document.getElementById("rp-print-sheet");
-      if (sheet) sheet.outerHTML = rpBuildPrintSheet(rpS().m);
+      if (sheet) sheet.outerHTML = rpBuildPrintSheet(ym);
+      const prevTitle = document.title;
+      document.title = "Rapport-mensuel-" + ym;
+      const restoreTitle = () => { document.title = prevTitle; window.removeEventListener("afterprint", restoreTitle); };
+      window.addEventListener("afterprint", restoreTitle);
+      if (typeof window.saasToast === "function") {
+        window.saasToast("Rapport mensuel prêt — choisissez « Enregistrer au format PDF ».", "ok");
+      }
       window.print();
+      setTimeout(restoreTitle, 1500);
+      return;
+    }
+
+    const prodChartBtn = e.target.closest && e.target.closest("[data-prod-chart]");
+    if (prodChartBtn) {
+      prodPriceSel = prodChartBtn.dataset.prodChart;
+      const selEl = document.getElementById("prod-price-sel");
+      if (selEl) {
+        const match = [...selEl.options].find(opt => gfNm(opt.value) === gfNm(prodPriceSel));
+        if (match) selEl.value = match.value;
+      }
+      mountProdPriceChart();
+      const card = document.getElementById("prod-price-card");
+      if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
+    const trePrevBtn = e.target.closest && e.target.closest("[data-treprev]");
+    if (trePrevBtn) {
+      trePreviewOpen = !trePreviewOpen;
+      R();
+      if (trePreviewOpen) {
+        const sheet = document.getElementById("tre-print-sheet");
+        if (sheet) sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+
+    const anaPrevBtn = e.target.closest && e.target.closest("[data-anaprev]");
+    if (anaPrevBtn) {
+      anaPreviewOpen = !anaPreviewOpen;
+      R();
+      if (anaPreviewOpen) {
+        const sheet = document.getElementById("ana-print-sheet");
+        if (sheet) sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+
+    const trePdfBtn = e.target.closest && e.target.closest("[data-trepdf], [data-anapdf]");
+    if (trePdfBtn) {
+      const isTre = trePdfBtn.hasAttribute("data-trepdf");
+      const sheet = document.getElementById(isTre ? "tre-print-sheet" : "ana-print-sheet");
+      if (sheet) sheet.outerHTML = anaTreBuildPrintSheet(isTre ? "tre" : "ana");
+      const prevTitle = document.title;
+      document.title = (isTre ? "Rapport-tresorerie-" : "Rapport-analyses-") + TODAY;
+      const restoreTitle = () => { document.title = prevTitle; window.removeEventListener("afterprint", restoreTitle); };
+      window.addEventListener("afterprint", restoreTitle);
+      if (typeof window.saasToast === "function") {
+        window.saasToast("Rapport PDF prêt — choisissez « Enregistrer au format PDF ».", "ok");
+      }
+      window.print();
+      setTimeout(restoreTitle, 1500);
       return;
     }
 
@@ -13480,6 +15061,13 @@ html body #app-hd #bs.sp:focus-visible{
     const stkExpBtn = e.target.closest && e.target.closest("[data-stk-expfilter]");
     if (stkExpBtn) {
       stkExpOnly = !stkExpOnly;
+      R();
+      return;
+    }
+
+    const ordSupRst = e.target.closest && e.target.closest("[data-ord-sup-rst]");
+    if (ordSupRst) {
+      ordSup = "";
       R();
       return;
     }
@@ -13632,6 +15220,11 @@ html body #app-hd #bs.sp:focus-visible{
       R();
       return;
     }
+    if (t && t.id === "prod-price-sel") {
+      prodPriceSel = t.value;
+      mountProdPriceChart();
+      return;
+    }
     if (t && t.matches && t.matches("[data-stkhist-sel]")) {
       stkHistId = +t.value;
       stkHistFilter = "all";
@@ -13641,6 +15234,11 @@ html body #app-hd #bs.sp:focus-visible{
     if (t && t.id === "ana-margin-prod") {
       anaMarginSel = t.value;
       mountAnaMarginLine();
+      return;
+    }
+    if (t && t.matches && t.matches("[data-ord-sup]")) {
+      ordSup = t.value || "";
+      R();
       return;
     }
     if (t && t.id === "fin-pdf-m" && t.value) {
@@ -13663,6 +15261,390 @@ html body #app-hd #bs.sp:focus-visible{
       };
     }
   });
+
+  /* ==========================================================================
+     FENÊTRE FLOTTANTE FICHE DÉTAILLÉE D'UN LOT (CLIC RAPIDE VENTES & STOCKS)
+     ========================================================================== */
+  const lotFloatState = { oid: null, win: null };
+
+  function fitLotWin(el) {
+    if (!el || el.classList.contains("max")) return;
+    const r = el.getBoundingClientRect();
+    const w = Math.min(Math.max(320, r.width), Math.max(280, innerWidth - 16));
+    const h = Math.min(Math.max(240, r.height), Math.max(220, innerHeight - 16));
+    Object.assign(el.style, {
+      width: w + "px",
+      height: h + "px",
+      left: Math.min(Math.max(r.left, 100 - w), innerWidth - 100) + "px",
+      top: Math.min(Math.max(r.top, 0), innerHeight - 40) + "px"
+    });
+  }
+
+  function placeLotWin(el) {
+    const vw = document.documentElement.clientWidth || innerWidth;
+    const vh = innerHeight;
+    const mob = vw < 760;
+    const w = mob ? Math.max(280, vw - 16) : Math.max(520, Math.min(820, vw - 36));
+    const h = mob ? Math.max(280, vh - 24) : Math.max(360, Math.min(680, vh - 44));
+    const l = mob ? 8 : Math.max(14, Math.round((vw - w) / 2));
+    const t = mob ? 12 : Math.max(14, Math.round((vh - h) / 2) - 8);
+    Object.assign(el.style, { left: l + "px", top: t + "px", width: w + "px", height: h + "px" });
+    fitLotWin(el);
+  }
+
+  function focusLotWin(el) {
+    if (!el) return;
+    window.__winZ = Math.max(window.__winZ || 75, 120) + 1;
+    el.style.zIndex = window.__winZ;
+    el.classList.add("act");
+  }
+
+  function closeLotFloat() {
+    lotFloatState.oid = null;
+    if (lotFloatState.win) {
+      lotFloatState.win.hidden = true;
+      lotFloatState.win.classList.remove("act");
+    }
+  }
+
+  function lotFloatHtml(o) {
+    const code = lotN(o);
+    const wc = wChain(o);
+    const pl = payLines(o);
+    const unpaidSup = payTot(o);
+    const dels = dl(o).slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.id - a.id);
+    const x = qdLx(o);
+    const lsKg = qdLoss(o);
+    const nKg = net(o);
+    const sKg = sold(o);
+    const stKg = stock(o);
+    const physKg = Math.max(0, stKg - lsKg);
+    const frKg = freint(o);
+    const cKg = cpk(o);
+    const totCost = cost(o);
+    const rev = dels.reduce((a, d) => a + due(d), 0);
+    const enc = dels.reduce((a, d) => a + d.paid, 0);
+    const cre = dels.reduce((a, d) => a + rest(d), 0);
+    const soldMgn = dels.reduce((a, d) => a + (due(d) - d.kg * cKg - dfee(d)), 0);
+    const expInfo = o.stg ? stkExpInfo(o) : null;
+    const flow = ordFlow(o);
+    const trObj = tOf(o.tid);
+
+    let stageBadge = "";
+    if (o.stg && physKg <= 0) stageBadge = saasSt("nu", "Lot épuisé");
+    else if (expInfo && expInfo.expired) stageBadge = saasSt("no", "Expiré");
+    else if (expInfo && expInfo.urgent) stageBadge = saasSt(expInfo.crit ? "no" : "wa", expInfo.days === 0 ? "Expire aujourd’hui" : "Expire dans " + expInfo.days + " j");
+    else if (o.stg) stageBadge = saasSt("ok", "En stock");
+    else if (flow && flow.activeStep) stageBadge = saasSt("wa", flow.activeStep.lbl);
+    else stageBadge = saasSt("nu", ST[cur(o)] || "En cours");
+
+    const heroMeta = [
+      'Commandé le <b>' + dfr(odate(o)) + '</b>',
+      o.stg && o.sd ? 'Stocké le <b>' + dfr(o.sd) + '</b>' : null,
+      o.loc ? 'Zone <b>' + esc(o.loc) + '</b>' : null,
+      trObj ? 'Transport <b>' + esc(tLab(trObj)) + '</b>' : null
+    ].filter(Boolean).join('<span>·</span>');
+
+    const chainRows = wc.list.map(row =>
+      '<tr>' +
+        '<td><strong>' + esc(row.lbl) + '</strong></td>' +
+        '<td class="n">' + n(row.exp) + ' kg</td>' +
+        '<td class="n">' + n(row.rec) + ' kg</td>' +
+        '<td class="n' + (row.lossKg > 0 ? ' no' : '') + '">' + (row.lossKg > 0 ? n(row.lossKg) + ' kg' : '—') + '</td>' +
+        '<td class="n">' + (row.freinte > 0 ? n(row.freinte) + ' kg' : '—') + '</td>' +
+        '<td class="n"><strong>' + n(row.out) + ' kg</strong></td>' +
+        '<td>' + (row.done ? saasSt("ok", "Validée") : row.saved ? saasSt("wa", "Saisie") : saasSt("nu", "Estimée")) + '</td>' +
+      '</tr>'
+    ).join("");
+
+    const payRows = pl.map(l =>
+      '<tr>' +
+        '<td><strong>' + esc(l.t) + '</strong></td>' +
+        '<td>' + esc(l.who) + '</td>' +
+        '<td class="n">' + f(l.tot) + '</td>' +
+        '<td class="n">' + f(l.paid) + '</td>' +
+        '<td class="n' + (l.re > 0 ? ' no' : '') + '">' + (l.re > 0 ? f(l.re) : '—') + '</td>' +
+        '<td>' + (!l.ok ? saasSt("nu", "À venir") : l.re > 0 ? saasSt("wa", "À payer") : saasSt("ok", "Soldé")) + '</td>' +
+      '</tr>'
+    ).join("");
+
+    const delRows = dels.map(d => {
+      const r = rest(d);
+      const dt = due(d);
+      return (
+        '<tr>' +
+          '<td>' + dfr(d.date) + '</td>' +
+          '<td><b class="cb">' + esc(d.client) + '</b></td>' +
+          '<td class="n">' + n(d.kg) + ' kg</td>' +
+          '<td class="n">' + n(d.price) + ' Ar</td>' +
+          '<td class="n">' + f(dt) + '</td>' +
+          '<td class="n' + (late(d) ? ' no' : '') + '">' + (r > 0 ? f(r) : '—') + '</td>' +
+          '<td>' + dfr(d.due) + '</td>' +
+          '<td>' + (r <= 0 ? saasSt("ok", "Payée") : late(d) ? saasSt("no", "En retard") : saasSt("wa", "En cours")) + '</td>' +
+          '<td class="ra" style="white-space:nowrap">' +
+            (r > 0 ? '<button type="button" class="btn s" data-a="pay" data-i="' + d.id + '">Encaisser</button> ' : '') +
+            '<button type="button" class="btn g s" data-go="liv||d-' + d.id + '">Voir</button>' +
+          '</td>' +
+        '</tr>'
+      );
+    }).join("");
+
+    return (
+      '<div class="lotf-wrap">' +
+        '<div class="lotf-hero">' +
+          '<div class="lotf-hero-id">' +
+            '<div class="lotf-hero-title">' +
+              '<span class="lotf-prod" style="--pcl:' + pcol(o.product) + '">' + esc(o.product) + '</span>' +
+              '<span class="lotf-code">' + esc(code) + '</span>' +
+              '<span class="lotf-sup">' + esc(o.supplier || "—") + '</span>' +
+              stageBadge +
+            '</div>' +
+            '<div class="saas-meta">' + heroMeta + '</div>' +
+          '</div>' +
+          '<div class="lotf-hero-acts">' +
+            '<button type="button" class="btn g s" data-go="ord||o-' + o.id + '">Ouvrir la commande</button>' +
+            (o.stg ? '<button type="button" class="btn g s" data-lot-stkhist="' + o.id + '">Mouvements</button>' : '') +
+            (unpaidSup > 0 ? '<button type="button" class="btn g s" data-a="spay" data-i="' + o.id + '">Payer le reste</button>' : '') +
+            (physKg > 0 ? '<button type="button" class="btn s" data-a="dnew" data-i="' + o.id + '">+ Livrer</button>' : '') +
+          '</div>' +
+        '</div>' +
+
+        '<div class="lotf-kpis">' +
+          '<div class="lotf-kpi ' + (physKg > 0 ? 'ok' : '') + '">' +
+            '<span>Stock disponible</span>' +
+            '<b>' + n(physKg) + ' kg</b>' +
+            '<small>' + (lsKg > 0 ? 'Brut ' + n(stKg) + ' kg · −' + n(lsKg) + ' kg perte(s)' : n(sKg) + ' kg vendus sur ' + n(nKg) + ' kg') + '</small>' +
+          '</div>' +
+          '<div class="lotf-kpi">' +
+            '<span>Net obtenu</span>' +
+            '<b>' + n(nKg) + ' kg</b>' +
+            '<small>Commandé : ' + n(o.kg) + ' kg · Freinte ' + n(frKg) + ' kg (' + lossPct(o).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + ' %)</small>' +
+          '</div>' +
+          '<div class="lotf-kpi">' +
+            '<span>Prix de revient / kg</span>' +
+            '<b>' + (cKg > 0 ? f(cKg) : '—') + '</b>' +
+            '<small>Coût total : ' + f(totCost) + '</small>' +
+          '</div>' +
+          '<div class="lotf-kpi ' + (cre > 0 ? 'wa' : rev > 0 ? 'ok' : '') + '">' +
+            '<span>Ventes &amp; marge</span>' +
+            '<b>' + (dels.length ? f(rev) : 'Aucune vente') + '</b>' +
+            '<small>' + (dels.length ? (cre > 0 ? 'Reste client : ' + f(cre) : 'Encaissé 100 % (' + f(enc) + ')') + ' · Marge ' + f(soldMgn) : 'Prêt pour livraison FIFO') + '</small>' +
+          '</div>' +
+        '</div>' +
+
+        '<section class="lotf-sec">' +
+          '<div class="lotf-sec-hd">' +
+            '<h4>Traçabilité, qualité et chaîne des poids</h4>' +
+            '<span class="mut">' + (o.hum != null ? 'Humidité : ' + o.hum + ' %' : 'Humidité non mesurée') + '</span>' +
+          '</div>' +
+          lotLossGaugeHtml(o, false) +
+          '<div class="lotf-specs">' +
+            '<div class="lotf-spec"><span>Commandé</span><b>' + n(o.kg) + ' kg à ' + f(o.price) + '/kg</b></div>' +
+            '<div class="lotf-spec"><span>Zone de stockage</span><b>' + esc(o.loc || "Non assignée") + '</b></div>' +
+            '<div class="lotf-spec"><span>Réception physique</span><b>' + (x.rec ? dfr(x.rec) : (o.dRec ? dfr(o.dRec) : "—")) + '</b></div>' +
+            '<div class="lotf-spec"><span>Péremption</span><b class="saas-exp-dt-wrap">' + stkExpAlertIcon(expInfo) + '<span>' + (x.exp ? dfr(x.exp) : "—") + '</span></b></div>' +
+            '<div class="lotf-spec"><span>Humidité mesurée</span><b>' + (o.hum != null ? o.hum + ' %' + (o.hum > S.p.seuil ? ' (⚠ > ' + S.p.seuil + ' %)' : '') : '—') + '</b></div>' +
+            '<div class="lotf-spec"><span>Pertes déclarées</span><b>' + (lsKg > 0 ? n(lsKg) + ' kg (' + f(lsKg * cKg) + ')' : '0 kg') + '</b></div>' +
+          '</div>' +
+          (o.notes ? '<p class="mut" style="padding:0 14px 12px;margin:0">Note : ' + esc(o.notes) + '</p>' : '') +
+          (chainRows
+            ? '<div class="tw"><table><thead><tr><th>Étape</th><th class="n">Attendu</th><th class="n">Reçu</th><th class="n">Pertes</th><th class="n">Freinte</th><th class="n">Net sortie</th><th>Statut</th></tr></thead><tbody>' + chainRows + '</tbody></table></div>'
+            : '') +
+        '</section>' +
+
+        '<section class="lotf-sec">' +
+          '<div class="lotf-sec-hd">' +
+            '<h4>Achats et prestations du lot</h4>' +
+            (unpaidSup > 0 ? saasSt("wa", "Reste à payer : " + f(unpaidSup)) : saasSt("ok", "Tout est soldé")) +
+          '</div>' +
+          '<div class="tw"><table><thead><tr><th>Poste</th><th>Tiers / Prestataire</th><th class="n">Total</th><th class="n">Payé</th><th class="n">Reste</th><th>Statut</th></tr></thead><tbody>' + payRows + '</tbody></table></div>' +
+        '</section>' +
+
+        '<section class="lotf-sec">' +
+          '<div class="lotf-sec-hd">' +
+            '<h4>Ventes et livraisons liées (' + dels.length + ')</h4>' +
+            '<span class="mut">' + (dels.length ? n(sKg) + ' kg livrés · ' + dels.length + ' livraison(s)' : 'Aucune sortie enregistrée') + '</span>' +
+          '</div>' +
+          (delRows
+            ? '<div class="tw"><table><thead><tr><th>Date</th><th>Client</th><th class="n">Quantité</th><th class="n">Prix / kg</th><th class="n">Montant</th><th class="n">Reste</th><th>Échéance</th><th>Statut</th><th></th></tr></thead><tbody>' + delRows + '</tbody></table></div>'
+            : '<p class="mut" style="padding:14px;margin:0">Aucune livraison enregistrée sur ce lot pour le moment.</p>') +
+        '</section>' +
+      '</div>'
+    );
+  }
+
+  function ensureLotWin() {
+    if (lotFloatState.win) return lotFloatState.win;
+    const el = document.createElement("section");
+    el.id = "lot-float-win";
+    el.className = "win";
+    el.hidden = true;
+    el.tabIndex = -1;
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-label", "Fiche détaillée du lot");
+    el.innerHTML =
+      '<div class="pt">' +
+        '<b>Fiche lot</b>' +
+        '<span class="wsp"></span>' +
+        '<button type="button" class="wb" data-w="max" aria-label="Plein écran">⤢</button>' +
+        '<button type="button" class="wb" data-w="x" aria-label="Fermer">✕</button>' +
+      '</div>' +
+      '<div class="pb"></div>' +
+      ["n", "s", "e", "w", "ne", "nw", "se", "sw"].map(d => '<i class="rz rz-' + d + '" data-d="' + d + '"></i>').join("");
+    document.body.appendChild(el);
+    lotFloatState.win = el;
+
+    const pt = el.querySelector(".pt");
+    const mx = el.querySelector("[data-w=max]");
+    el.addEventListener("pointerdown", () => focusLotWin(el), true);
+    el.addEventListener("keydown", e => {
+      if (e.key == "Escape") {
+        e.stopPropagation();
+        closeLotFloat();
+      }
+    });
+    el.querySelector("[data-w=x]").onclick = () => closeLotFloat();
+
+    const tgl = () => {
+      const on = el.classList.toggle("max");
+      mx.textContent = on ? "⤡" : "⤢";
+      mx.setAttribute("aria-label", on ? "Réduire" : "Plein écran");
+    };
+    mx.onclick = tgl;
+    pt.ondblclick = e => { if (!e.target.closest("button")) tgl(); };
+
+    const track = (h, e, mv) => {
+      h.setPointerCapture(e.pointerId);
+      const up = () => {
+        el.classList.remove("drag");
+        h.removeEventListener("pointermove", mv);
+        h.removeEventListener("pointerup", up);
+        h.removeEventListener("pointercancel", up);
+      };
+      el.classList.add("drag");
+      h.addEventListener("pointermove", mv);
+      h.addEventListener("pointerup", up);
+      h.addEventListener("pointercancel", up);
+    };
+
+    pt.onpointerdown = e => {
+      if (e.button || e.target.closest("button") || el.classList.contains("max")) return;
+      el.dataset.customGeo = "1";
+      const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      track(pt, e, ev => {
+        el.style.left = Math.min(Math.max(ev.clientX - dx, 100 - r.width), innerWidth - 100) + "px";
+        el.style.top = Math.min(Math.max(ev.clientY - dy, 0), innerHeight - 40) + "px";
+      });
+    };
+
+    el.querySelectorAll(".rz").forEach(h => {
+      h.onpointerdown = e => {
+        if (e.button || el.classList.contains("max")) return;
+        e.preventDefault();
+        el.dataset.customGeo = "1";
+        const d = h.dataset.d, r = el.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+        track(h, e, ev => {
+          const dx = ev.clientX - x0, dy = ev.clientY - y0;
+          let l = r.left, t = r.top, W = r.width, H = r.height;
+          if (d.includes("e")) W = Math.max(320, r.width + dx);
+          if (d.includes("s")) H = Math.max(240, r.height + dy);
+          if (d.includes("w")) { W = Math.max(320, r.width - dx); l = r.left + r.width - W; }
+          if (d.includes("n")) { H = Math.max(240, r.height - dy); t = r.top + r.height - H; }
+          Object.assign(el.style, { left: l + "px", top: Math.max(0, t) + "px", width: W + "px", height: H + "px" });
+        });
+      };
+    });
+
+    el.addEventListener("click", e => {
+      const histBtn = e.target.closest && e.target.closest("[data-lot-stkhist]");
+      if (histBtn) {
+        stkHistId = +histBtn.dataset.lotStkhist;
+        stkHistFilter = "all";
+        closeLotFloat();
+        tab = "stk";
+        location.hash = "stk";
+        R(true);
+        setTimeout(() => {
+          const p = document.getElementById("stk-hist-panel");
+          if (p) p.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 40);
+        return;
+      }
+      const goBtn = e.target.closest && e.target.closest("[data-go]");
+      if (goBtn) closeLotFloat();
+    });
+
+    addEventListener("resize", () => {
+      if (el.hidden) return;
+      if (!el.dataset.customGeo) placeLotWin(el);
+      else fitLotWin(el);
+    });
+
+    return el;
+  }
+
+  function refreshLotFloat() {
+    const el = lotFloatState.win;
+    if (!el || el.hidden || lotFloatState.oid == null) return;
+    const allO = (window.__gfAllOrders || (typeof S !== "undefined" && S && S.orders) || []);
+    const o = allO.find(x => x.id == lotFloatState.oid);
+    if (!o) {
+      closeLotFloat();
+      return;
+    }
+    const pb = el.querySelector(".pb");
+    const st = pb ? pb.scrollTop : 0;
+    const ttl = el.querySelector(".pt b");
+    if (ttl) ttl.textContent = "Fiche du lot " + lotN(o) + " · " + o.product;
+    if (pb) {
+      pb.innerHTML = lotFloatHtml(o);
+      pb.scrollTop = st;
+    }
+  }
+
+  function openLotFloat(oid) {
+    const allO = (window.__gfAllOrders || (typeof S !== "undefined" && S && S.orders) || []);
+    const o = allO.find(x => x.id == oid);
+    if (!o) return;
+    const dg = document.getElementById("dg");
+    if (dg && dg.open) dg.close();
+    lotFloatState.oid = o.id;
+    const el = ensureLotWin();
+    const wasHidden = el.hidden;
+    el.hidden = false;
+    refreshLotFloat();
+    if (wasHidden) {
+      if (!el.dataset.placed || !el.dataset.customGeo) {
+        placeLotWin(el);
+        el.dataset.placed = "1";
+      } else {
+        fitLotWin(el);
+      }
+      const pb = el.querySelector(".pb");
+      if (pb) pb.scrollTop = 0;
+    }
+    focusLotWin(el);
+    el.focus({ preventScroll: true });
+  }
+  window.openLotFloat = openLotFloat;
+  window.closeLotFloat = closeLotFloat;
+
+  document.addEventListener("click", e => {
+    const btn = e.target && e.target.closest && e.target.closest("[data-lot-pop]");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openLotFloat(+btn.dataset.lotPop);
+  }, true);
+
+  if (typeof R === "function") {
+    const prevR = R;
+    R = function () {
+      const res = prevR.apply(this, arguments);
+      refreshLotFloat();
+      return res;
+    };
+  }
 
   /* Premier rendu immédiat avec le design system SaaS 2026 */
   if (typeof R === "function") R();
